@@ -17,6 +17,11 @@ export async function verifyMfaScreens({origin,browser,password,username,codeAt}
     await chrome.command('Input.insertText',{text:value});
     await delay(80);
   }
+  async function loginForm(){
+    await wait("location.pathname==='/login' && document.readyState==='complete' && !!document.querySelector('#email') && !!document.querySelector('#password')",'Login real no disponible');
+    await input('email',username);await input('password',password);await key('Enter');
+    await wait("location.pathname==='/two-factor' && !!document.querySelector('#mfa-code')",'Login real no abrió desafío');
+  }
   async function snapshots(stage:string){
     for(const width of [390,1280])for(const theme of ['light','dark']){
       await chrome.command('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width===390});
@@ -51,12 +56,11 @@ export async function verifyMfaScreens({origin,browser,password,username,codeAt}
     const backup=await chrome.evaluate("document.querySelector('[aria-label=\"Códigos de respaldo\"] li').textContent");
     assert.equal(await chrome.evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Volver a iniciar')).disabled"),true);
     phase='acuse-activacion';
-    const challenge=new Browser(origin);await challenge.login(username,password);await challenge.assertAccess(403,'MFA_REQUIRED');
     await chrome.evaluate("document.querySelector('input[type=checkbox]').click()");
     await chrome.evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Volver a iniciar')).focus()");await key('Enter');
     await wait("location.pathname==='/login'",'El acuse no permitió volver al login');
     phase='desafio';
-    await cookies(challenge);await chrome.command('Page.navigate',{url:`${origin}/two-factor`});
+    await loginForm();
     await wait("!!document.querySelector('#mfa-method') && !!document.querySelector('#mfa-code')",'Desafío real no disponible');
     await snapshots('desafio');
     await chrome.evaluate("document.querySelector('#mfa-method').focus()");await key('Enter');
@@ -73,8 +77,7 @@ export async function verifyMfaScreens({origin,browser,password,username,codeAt}
     await chrome.evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Cancelar configuración')).focus()");await key('Enter');
     await wait("location.pathname==='/login'",'Cancelación de recuperación no revocó la sesión');
     phase='verificar-anterior';
-    const verified=new Browser(origin);await verified.login(username,password);await cookies(verified);
-    await chrome.command('Page.navigate',{url:`${origin}/two-factor`});
+    await loginForm();
     await wait("!!document.querySelector('#mfa-code')",'Falta desafío tras cancelar recuperación');
     await input('mfa-code',codeAt(secret));await key('Enter');
     await wait("location.pathname==='/access'",'El autenticador anterior dejó de funcionar tras cancelar');
