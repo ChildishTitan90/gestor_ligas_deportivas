@@ -50,20 +50,22 @@ export async function executeTwoFactor(
     async (tx) => {
       await lockAuthorization(tx);
       const user = await lockAuthUser(tx, identity.id);
-      const now = new Date(),
-        sessionHash = hashSessionKey(identity.sid);
+      const sessionHash = hashSessionKey(identity.sid);
       if (
         !user ||
         !user.is_active ||
-        user.version !== identity.userVersion ||
-        (user.locked_until && user.locked_until > now)
+        user.version !== identity.userVersion
       )
         return result("UNAUTHENTICATED", 401);
       await tx.$queryRaw`SELECT id FROM sports_management.sessions WHERE token_hash = ${sessionHash} FOR UPDATE`;
       const session = await tx.sessions.findUnique({
         where: { token_hash: sessionHash },
       });
+      // Activity can renew last_activity_at while we wait for this row.
+      // Evaluate expiry only after the lock/read, never against a stale timestamp.
+      const now = new Date();
       if (
+        (user.locked_until && user.locked_until > now) ||
         !session ||
         session.user_id !== user.id ||
         isSessionExpired(session, now, getIdleTimeoutMs()) ||

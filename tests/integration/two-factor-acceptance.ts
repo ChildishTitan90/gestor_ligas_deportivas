@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import { previousIntervalCode } from "./two-factor-clock";
 import { randomUUID } from "node:crypto";
 import type { TestContext } from "node:test";
-import type pg from "pg";
+import pg from "pg";
+import { decode } from "next-auth/jwt";
+import { executeTwoFactor } from "../../src/server/auth/two-factor";
+import { getPrisma } from "../../src/server/db/prisma";
+import { setTimeout as delay } from "node:timers/promises";
 import { Browser } from "./auth.test.mjs";
 import { fixturePassword } from "./auth-fixtures.mjs";
 import { totpAt, MFA_STEP_MS, recoveryCodeHash } from "../../src/server/auth/two-factor-crypto";
@@ -124,6 +128,27 @@ export async function runMfaAcceptance(t: TestContext, db: pg.Client, origin: st
       assert.equal((await db.query('SELECT count(*)::int count FROM sports_management.mfa_recovery_codes WHERE user_id=$1',[a.id])).rows[0].count,0);
     }finally{await db.query('DROP TRIGGER mfa_test_fail ON sports_management.authentication_events; DROP FUNCTION sports_management.mfa_test_fail_audit()');}
     await confirm(b,e,200);await b.assertAccess(401);
+  });
+  await t.test('actividad durante la espera del bloqueo no invalida una sesión vigente',async()=>{
+    const a=await actor(),b=await login(a.username);
+    const token=await decode({token:b.cookies.get('next-auth.session-token'),secret:process.env.NEXTAUTH_SECRET!});
+    assert.equal(typeof token?.sid,'string');assert.equal(typeof token?.userVersion,'number');
+    const holder=new pg.Client({connectionString:process.env.MFA_TEST_ADMIN_URL!});await holder.connect();
+    let pending:ReturnType<typeof executeTwoFactor>|undefined;
+    try{
+      await holder.query('BEGIN');await holder.query('SELECT id FROM sports_management.sessions WHERE user_id=$1 FOR UPDATE',[a.id]);
+      pending=executeTwoFactor({id:a.id,sid:token!.sid!,userVersion:token!.userVersion!},{action:'status'});
+      const deadline=Date.now()+10000;let waiting=false;
+      while(Date.now()<deadline){
+        const rows=await db.query("SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND usename='gestor_ligas_preview' AND wait_event_type='Lock' AND query LIKE '%sessions%FOR UPDATE%'");
+        if(rows.rowCount){waiting=true;break;}await delay(20);
+      }
+      assert.equal(waiting,true,'MFA no esperó el bloqueo de sesión controlado');
+      await holder.query('UPDATE sports_management.sessions SET last_activity_at=clock_timestamp() WHERE user_id=$1',[a.id]);
+      await holder.query('COMMIT');
+      assert.equal((await pending).status,200,'Actividad válida fue comparada con una hora anterior al bloqueo');
+      await b.assertAccess(200);
+    }finally{await holder.query('ROLLBACK');await holder.end();if(pending)await pending;await getPrisma().$disconnect();}
   });
   await t.test('cerrar otra sesión y activar MFA simultáneamente no invierte los bloqueos',async()=>{
     const a=await actor(),b=await login(a.username),other=await login(a.username),e=await begin(b),csrfToken=await other.csrf();
