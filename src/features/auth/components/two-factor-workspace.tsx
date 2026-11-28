@@ -53,8 +53,11 @@ export function TwoFactorWorkspace({
     unloadWarning.current = null;
     window.location.replace(path);
   }
+  const previousMessage = useRef("");
   useEffect(() => {
-    if (message) (disable ? dialogNotice : notice).current?.focus();
+    // Closing a dialog must preserve FormDialog's return focus to its trigger.
+    if (message && message !== previousMessage.current) (disable ? dialogNotice : notice).current?.focus();
+    previousMessage.current = message;
   }, [message, disable]);
   useEffect(() => {
     if (!enrollment && !codes) return;
