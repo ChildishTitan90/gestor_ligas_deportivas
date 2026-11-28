@@ -6,22 +6,21 @@ import { setTimeout as delay } from "node:timers/promises";
 import { launchChrome } from "../e2e/chrome-session.mjs";
 import { Browser } from "./auth.test.mjs";
 
-export async function verifyMfaScreens({origin,browser,password,username,codeAt}:{origin:string;browser:Browser;password:string;username:string;codeAt:(secret:string,offset?:number)=>string}) {
+export async function verifyMfaScreens({origin,password,username,codeAt}:{origin:string;password:string;username:string;codeAt:(secret:string,offset?:number)=>string}) {
   const chrome=await launchChrome(origin);
   const evidence=process.env.MFA_EVIDENCE_DIR;
   let phase="configuracion";
   async function wait(expression:string,description:string){const end=Date.now()+45000;while(Date.now()<end){if(await chrome.evaluate(expression))return;await delay(100);}assert.fail(description+"; "+await chrome.evaluate("JSON.stringify({path:location.pathname,notice:document.querySelector('[role=status]')?.textContent,busy:document.querySelector('form')?.getAttribute('aria-busy')})"));}
   async function key(key:string,code=key,virtual=key==='Tab'?9:key==='Enter'?13:27){await chrome.command('Input.dispatchKeyEvent',{type:'keyDown',key,code,windowsVirtualKeyCode:virtual,...(key==='Enter'?{text:'\r',unmodifiedText:'\r'}:{})});await chrome.command('Input.dispatchKeyEvent',{type:'keyUp',key,code,windowsVirtualKeyCode:virtual});}
-  async function cookies(b:Browser){await chrome.command('Network.clearBrowserCookies');for(const [name,value] of b.cookies)if(name.includes('session-token'))await chrome.command('Network.setCookie',{url:origin,name,value,httpOnly:true,path:'/'});}
   async function input(id:string,value:string){
     await chrome.evaluate(`(()=>{const n=document.getElementById(${JSON.stringify(id)});n.focus();n.select();})()`);
     await chrome.command('Input.insertText',{text:value});
     await delay(80);
   }
-  async function loginForm(){
+  async function loginForm(challenge=true){
     await wait("location.pathname==='/login' && document.readyState==='complete' && !!document.querySelector('#email') && !!document.querySelector('#password')",'Login real no disponible');
     await input('email',username);await input('password',password);await key('Enter');
-    await wait("location.pathname==='/two-factor' && !!document.querySelector('#mfa-code')",'Login real no abrió desafío');
+    await wait(challenge ? "location.pathname==='/two-factor' && !!document.querySelector('#mfa-code')" : "location.pathname==='/access'",'Login real no abrió el destino esperado');
   }
   async function snapshots(stage:string){
     for(const width of [390,1280])for(const theme of ['light','dark']){
@@ -38,7 +37,9 @@ export async function verifyMfaScreens({origin,browser,password,username,codeAt}
     }
   }
   try{
-    await chrome.command('Network.enable');await cookies(browser);
+    await chrome.command('Network.enable');
+    await chrome.command('Page.navigate',{url:`${origin}/login`});
+    await loginForm(false);
     await chrome.command('Page.navigate',{url:`${origin}/account/security`});
     await wait("!!document.querySelector('#mfa-password')",'Configuración real no disponible');
     await snapshots('configuracion');

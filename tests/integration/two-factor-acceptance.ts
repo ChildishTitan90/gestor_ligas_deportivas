@@ -140,6 +140,6 @@ export async function runMfaAcceptance(t: TestContext, db: pg.Client, origin: st
     assert.equal((await db.query("SELECT count(*)::int n FROM sports_management.authentication_events WHERE user_id=$1 AND action='MFA_ENABLED'",[a.id])).rows[0].n,1);
   });
   await t.test('pantallas reales en Chrome 390/1280 claro/oscuro, alta y aviso de consumo',async()=>{
-    const a=await actor();await verifyMfaScreens({origin,browser:await login(a.username),password:fixturePassword,username:a.username,codeAt:code});
+    const a=await actor();await verifyMfaScreens({origin,password:fixturePassword,username:a.username,codeAt:code});
   });
 }
