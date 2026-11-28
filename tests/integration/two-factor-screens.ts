@@ -66,6 +66,27 @@ export async function verifyMfaScreens({origin,browser,password,username,codeAt}
     // Test cancellation with keyboard. The backup code remains consumed (DB asserted separately).
     await chrome.evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Cancelar configuración')).focus()");await key('Enter');
     await wait("location.pathname==='/login'",'Cancelación de recuperación no revocó la sesión');
-    if(evidence)await writeFile(join(evidence,'browser-results.json'),JSON.stringify({engine:'Chrome',backend:'NextAuth4 + PostgreSQL + Preview limitado',widths:[390,1280],themes:['light','dark'],checks:['sin desborde','alta y confirmación reales','error y foco','códigos mostrados una vez','selector por teclado','aviso antes de consumo','recuperación y cancelación reales'],secrets:'ocultos antes de capturar'},null,2)+'\n');
+    const verified=new Browser(origin);await verified.login(username,password);await cookies(verified);
+    await chrome.command('Page.navigate',{url:`${origin}/two-factor`});
+    await wait("!!document.querySelector('#mfa-code')",'Falta desafío tras cancelar recuperación');
+    await input('mfa-code',codeAt(secret));await key('Enter');
+    await wait("location.pathname==='/access'",'El autenticador anterior dejó de funcionar tras cancelar');
+    await chrome.command('Page.navigate',{url:`${origin}/account/security`});
+    await wait("!!document.querySelector('#mfa-password') && !!document.querySelector('#mfa-code')",'Falta configuración activa');
+    await snapshots('factor-activo');
+    await input('mfa-password',password);await input('mfa-code',codeAt(secret,1));
+    const focusDisable="Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Desactivar factor').focus()";
+    await chrome.evaluate(focusDisable);await key('Enter');
+    await wait("!!document.querySelector('dialog[open]')",'No abrió confirmación de desactivación');
+    assert.equal(await chrome.evaluate("document.querySelector('dialog[open]').contains(document.activeElement)"),true,'El diálogo no recibió foco');
+    await key('Escape');await wait("!document.querySelector('dialog[open]')",'Escape no cerró el diálogo');
+    assert.equal(await chrome.evaluate("document.activeElement.textContent.trim()==='Desactivar factor'"),true,'No retornó el foco al origen');
+    await chrome.evaluate(focusDisable);await key('Enter');await wait("!!document.querySelector('dialog[open]')",'No reabrió el diálogo');
+    await snapshots('desactivacion-confirmacion');
+    await chrome.evaluate("Array.from(document.querySelectorAll('dialog[open] button')).find(b=>b.textContent.trim()==='Confirmar desactivación').focus()");await key('Enter');
+    await wait("document.querySelector('[role=status]').textContent.includes('desactivado')",'No confirmó desactivación');
+    await chrome.evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Volver a iniciar')).focus()");await key('Enter');await wait("location.pathname==='/login'",'No volvió a login tras desactivar');
+    const plain=new Browser(origin);await plain.login(username,password);await plain.assertAccess(200);
+    if(evidence)await writeFile(join(evidence,'browser-results.json'),JSON.stringify({engine:'Chrome',backend:'NextAuth4 + PostgreSQL + Preview limitado',widths:[390,1280],themes:['light','dark'],checks:['sin desborde','alta y confirmación reales','error y foco','códigos mostrados una vez','selector por teclado','aviso antes de consumo','recuperación y cancelación reales','TOTP anterior conservado','diálogo con Escape y retorno de foco','desactivación real y login sin MFA'],secrets:'ocultos antes de capturar'},null,2)+'\n');
   }finally{await chrome.close();}
 }

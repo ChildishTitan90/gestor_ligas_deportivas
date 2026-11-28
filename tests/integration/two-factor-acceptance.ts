@@ -123,6 +123,15 @@ export async function runMfaAcceptance(t: TestContext, db: pg.Client, origin: st
     }finally{await db.query('DROP TRIGGER mfa_test_fail ON sports_management.authentication_events; DROP FUNCTION sports_management.mfa_test_fail_audit()');}
     await confirm(b,e,200);await b.assertAccess(401);
   });
+  await t.test('acuse descartado no duplica emisión ni consumo; consulta conserva estado oficial',async()=>{
+    const a=await actor(),b=await login(a.username),e=await begin(b);
+    const committed=await b.request('/api/auth/two-factor',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({action:'confirm',operation:e.operation,revision:e.revision,code:code(e.secret,-1)})});
+    assert.equal(committed.status,200);await committed.arrayBuffer(); // Simulates a lost delivery: deliberately discard the one-time code payload.
+    await command(b,{action:'confirm',operation:e.operation,revision:e.revision,code:code(e.secret)},401);
+    const fresh=await login(a.username);await command(fresh,{action:'verify',code:code(e.secret)});
+    const state=await command(fresh,{action:'status'});assert.equal(state.active,true);assert.equal(state.remainingCodes,10);
+    assert.equal((await db.query("SELECT count(*)::int n FROM sports_management.authentication_events WHERE user_id=$1 AND action='MFA_ENABLED'",[a.id])).rows[0].n,1);
+  });
   await t.test('pantallas reales en Chrome 390/1280 claro/oscuro, alta y aviso de consumo',async()=>{
     const a=await actor();await verifyMfaScreens({origin,browser:await login(a.username),password:fixturePassword,username:a.username,codeAt:code});
   });
