@@ -29,6 +29,7 @@ import { canAccessRefereePresentations } from "@/features/referees/server/presen
 import { getPrisma } from "@/server/db/prisma";
 import { mfaEligible } from "@/server/auth/two-factor";
 import { canReadOwnRefereeAvailability } from "@/features/referees/server/own-availability";
+import { canReadCharges } from "@/features/billing/server/queries";
 const canAccessMatchEligibility = async () => canUseReportWorkspace((await requireOperationalUser()).id);
 
 /** Solo una denegación esperada oculta el enlace; los fallos de sesión o servicio se propagan. */
@@ -118,5 +119,6 @@ export async function getManagementNavigation(): Promise<ManagementNavigationGro
   if (await getPrisma().$transaction(tx => mfaEligible(tx, actor.id))) administration.items.push({href:"/account/security",label:"Verificación en dos pasos",icon:"accounts"});
   if (administration.items.length) groups.push(administration);
   if (catalog) groups.push({ label: "Disciplina", items: [{ href: "/discipline/catalog", label: "Catálogo disciplinario", icon: "review" }] });
+  if (await allowed(canReadCharges)) groups.push({ label: "Tesorería", items: [{ href: "/treasury/charges", label: "Cargos", icon: "overview" }] });
   return groups;
 }
