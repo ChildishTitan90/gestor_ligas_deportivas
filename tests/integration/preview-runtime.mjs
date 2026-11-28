@@ -84,6 +84,8 @@ export async function verifyPreviewRuntime(client) {
       FROM sports_management.match_results LIMIT 0`);
     await client.query(`SELECT id,group_id,matchday_id,competition_rule_id,version_number,status,calculated_at,input_fingerprint
       FROM sports_management.standing_versions LIMIT 0`);
+    const stageGrant=await client.query("SELECT has_column_privilege(current_user,'sports_management.matches','stage_id','INSERT') AS allowed");
+    assert.equal(stageGrant.rows[0].allowed,true,'Preview debe poder vincular partidos a una fase de liguilla');
     // Solo la validación oficial puede escribir estos campos desde el servidor.
     await client.query('UPDATE sports_management.standing_versions SET status=status,validated_by=validated_by WHERE false');
     await client.query(`INSERT INTO sports_management.player_documents(registration_id,document_type_id,file_id,status)

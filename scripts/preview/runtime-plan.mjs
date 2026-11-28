@@ -53,7 +53,7 @@ const insert = {
   bracket_matches: ['bracket_id','match_id','leg_number'],
   brackets: ['stage_id','season_id','number','team_a_id','team_b_id','next_bracket_id','next_slot'],
   disciplinary_cases: ['id','season_id','reference_number','event_id','status','opened_by','created_at','description'],
-  matches: ['season_id','group_id','matchday_id','number','home_team_id','away_team_id','venue_id','starts_at','ends_at','reserved_until','status_id','schedule_proposal_id','stage_id'],
+  matches: ['season_id','group_id','matchday_id','number','home_team_id','away_team_id','venue_id','starts_at','ends_at','reserved_until','status_id','schedule_proposal_id'],
   team_byes: ['season_id','matchday_id','season_team_id'],
   password_recovery_budgets: ['bucket_key','window_start','hits'],
   home_venue_assignments: ['season_team_id', 'venue_id', 'venue_loan_id', 'weekday', 'start_time', 'starts_at', 'ends_at'],
@@ -199,6 +199,9 @@ readColumns.venue_loans.push('venue_id','club_id','status','approved_by','approv
 export const schedulingLoanWindowColumns = Object.freeze(['requested_by','requested_windows']);
 insert.schedule_proposals = ['id','season_id','matchday_id','created_by','competition_rule_id','parameters','conflicts','created_at','status','version'];
 export const runtimePrivileges = Object.freeze({ read, readColumns, insert, update, remove, lock });
+// Las llaves crean partidos vinculados a una fase; agregarlo después de los
+// planes de programación para que ninguna configuración posterior lo sustituya.
+insert.matches.push('stage_id');
 const literal = value => `'${value.replaceAll("'", "''")}'`;
 const array = values => `ARRAY[${values.map(literal).join(',')}]::text[]`;
 
