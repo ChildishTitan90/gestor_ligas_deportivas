@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { previousIntervalCode } from "./two-factor-clock";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -51,7 +52,7 @@ export async function verifyMfaScreens({origin,browser,password,username,codeAt}
     await input('mfa-code','invalid');await key('Enter');
     await wait("document.querySelector('[role=status]').textContent.includes('No pudimos verificar')",'Error no mostrado');
     assert.equal(await chrome.evaluate("document.activeElement===document.querySelector('[role=status]')"),true,'Foco del error');
-    await input('mfa-code',codeAt(secret,-1));await key('Enter');
+    await input('mfa-code',await previousIntervalCode(secret));await key('Enter');
     await wait("document.querySelectorAll('[aria-label=\"Códigos de respaldo\"] li').length===10",'Activación por UI no entregó diez códigos');
     const backup=await chrome.evaluate("document.querySelector('[aria-label=\"Códigos de respaldo\"] li').textContent");
     assert.equal(await chrome.evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Volver a iniciar')).disabled"),true);

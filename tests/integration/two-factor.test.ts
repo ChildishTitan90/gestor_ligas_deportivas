@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { previousIntervalCode } from "./two-factor-clock";
 import { verifyMfaMigration } from "./two-factor-migration";
 import { runMfaAcceptance } from "./two-factor-acceptance";
 import { setTimeout as delay } from "node:timers/promises";
@@ -114,7 +115,7 @@ test("TOTP: ingreso pendiente, recuperación del último código y revocación c
       action: "confirm",
       operation: initial.operation,
       revision: initial.revision,
-      code: codeAt(initial.secret, -1),
+      code: await previousIntervalCode(initial.secret),
     });
     assert.equal(activated.codes?.length, 10);
     await oldCookie.assertAccess(401);
@@ -229,7 +230,7 @@ test("TOTP: ingreso pendiente, recuperación del último código y revocación c
       action: "confirm",
       operation: recovery.operation,
       revision: recovery.revision,
-      code: codeAt(recovery.secret, -1),
+      code: await previousIntervalCode(recovery.secret),
     });
     assert.equal(recovered.codes?.length, 10);
     await challenge.assertAccess(401);

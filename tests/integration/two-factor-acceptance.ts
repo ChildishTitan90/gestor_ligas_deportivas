@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { previousIntervalCode } from "./two-factor-clock";
 import { randomUUID } from "node:crypto";
 import type { TestContext } from "node:test";
 import type pg from "pg";
@@ -30,7 +31,7 @@ export async function runMfaAcceptance(t: TestContext, db: pg.Client, origin: st
     const e=await command(b,{action:'begin',password:fixturePassword,revision,...(backup?{proof:{method:'backup' as const,code:backup}}:{})});
     assert.ok(e.operation&&e.secret&&e.revision);return e as TwoFactorResult & {operation:string;secret:string;revision:number};
   }
-  async function confirm(b:Browser,e:Awaited<ReturnType<typeof begin>>,expected:number|number[]=200){return command(b,{action:'confirm',operation:e.operation,revision:e.revision,code:code(e.secret,-1)},expected);}
+  async function confirm(b:Browser,e:Awaited<ReturnType<typeof begin>>,expected:number|number[]=200){return command(b,{action:'confirm',operation:e.operation,revision:e.revision,code:await previousIntervalCode(e.secret)},expected);}
   async function enable(a:Awaited<ReturnType<typeof actor>>) {const b=await login(a.username),e=await begin(b),r=await confirm(b,e);assert.equal(r.codes?.length,10);return {e,codes:r.codes!};}
   await t.test('roles elegibles, vencido y ajeno; propiedad, CSRF y alta incompleta',async()=>{
     for(const role of ['SUPERADMIN','EXECUTIVE_PRESIDENT','DISCIPLINARY_BOARD']){
@@ -68,8 +69,9 @@ export async function runMfaAcceptance(t: TestContext, db: pg.Client, origin: st
     }
     const write=await b.request('/api/auth/change-password',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({currentPassword:fixturePassword,newPassword:'Synthetic-new-password!31'})});assert.equal(write.status,401);
     await command(b,{action:'verify',code:code(e.secret,-3)},400);
-    await command(b,{action:'verify',code:code(e.secret)},200);
-    const repeat=await login(a.username);await command(repeat,{action:'verify',code:code(e.secret)},400);
+    const accepted=code(e.secret);
+    await command(b,{action:'verify',code:accepted},200);
+    const repeat=await login(a.username);await command(repeat,{action:'verify',code:accepted},400);
     await db.query("UPDATE sports_management.sessions SET mfa_expires_at=now()-interval '1 second' WHERE user_id=$1 AND mfa_state='PENDING'",[a.id]);
     await command(repeat,{action:'verify',code:code(e.secret,1)},401);
     await repeat.updateSession({action:'activity',secondFactor:'VERIFIED'});await repeat.assertAccess(401);
@@ -130,7 +132,7 @@ export async function runMfaAcceptance(t: TestContext, db: pg.Client, origin: st
   });
   await t.test('acuse descartado no duplica emisión ni consumo; consulta conserva estado oficial',async()=>{
     const a=await actor(),b=await login(a.username),e=await begin(b);
-    const committed=await b.request('/api/auth/two-factor',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({action:'confirm',operation:e.operation,revision:e.revision,code:code(e.secret,-1)})});
+    const committed=await b.request('/api/auth/two-factor',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({action:'confirm',operation:e.operation,revision:e.revision,code:await previousIntervalCode(e.secret)})});
     assert.equal(committed.status,200);await committed.arrayBuffer(); // Simulates a lost delivery: deliberately discard the one-time code payload.
     await command(b,{action:'confirm',operation:e.operation,revision:e.revision,code:code(e.secret)},401);
     const fresh=await login(a.username);await command(fresh,{action:'verify',code:code(e.secret)});
