@@ -11,8 +11,9 @@ test('PDGLD-77: mandatos solo de lectura/alta y origen de cargos inmutable; sin 
   assert.ok(runtimePrivileges.insert.charges.includes('automation_policy_id'));
   assert.deepEqual(runtimePrivileges.update.charges, ['amount', 'due_on', 'version']);
   assert.equal(runtimePrivileges.insert.payments, undefined);
-  assert.deepEqual(runtimePrivileges.insert.matches, ['season_id','group_id','matchday_id','number','home_team_id','away_team_id','venue_id','starts_at','ends_at','reserved_until','status_id','schedule_proposal_id']);
-  assert.equal(runtimePrivileges.insert.matches.includes('stage_id'), false);
+  assert.deepEqual(runtimePrivileges.insert.matches, ['season_id','group_id','matchday_id','number','home_team_id','away_team_id','venue_id','starts_at','ends_at','reserved_until','status_id','schedule_proposal_id','stage_id']);
+  // La fase se fija al crear el partido; no puede modificarse después.
+  assert.equal(runtimePrivileges.update.matches.includes('stage_id'), false);
 });
 
 test('PDGLD-107: Preview puede insertar cargo y vigencia, sin editar ni eliminar asignaciones', () => {
