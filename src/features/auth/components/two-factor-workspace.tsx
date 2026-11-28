@@ -183,6 +183,7 @@ export function TwoFactorWorkspace({
   return (
     <section
       className="mx-auto w-full max-w-2xl space-y-6 rounded-3xl border border-border bg-surface p-5 sm:p-8"
+      data-mfa-revocation-receipt={codes !== null ? "true" : undefined}
       aria-label="Verificación en dos pasos"
     >
       <p className="text-sm leading-6 text-muted">

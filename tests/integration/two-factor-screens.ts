@@ -55,6 +55,9 @@ export async function verifyMfaScreens({origin,password,username,codeAt}:{origin
     assert.equal(await chrome.evaluate("document.activeElement===document.querySelector('[role=status]')"),true,'Foco del error');
     await input('mfa-code',await previousIntervalCode(secret));await key('Enter');
     await wait("document.querySelectorAll('[aria-label=\"Códigos de respaldo\"] li').length===10",'Activación por UI no entregó diez códigos');
+    assert.equal(await chrome.evaluate("fetch('/api/access',{cache:'no-store'}).then(r=>r.status)"),401,'El acuse nunca concede acceso operativo');
+    await chrome.evaluate("window.dispatchEvent(new Event('focus'))");
+    for(let n=0;n<10;n++){await delay(100);assert.equal(await chrome.evaluate("document.querySelectorAll('[aria-label=\"Códigos de respaldo\"] li').length===10"),true,'El monitor retiró la entrega única tras revocar la sesión');}
     const backup=await chrome.evaluate("document.querySelector('[aria-label=\"Códigos de respaldo\"] li').textContent");
     assert.equal(await chrome.evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Volver a iniciar')).disabled"),true);
     phase='acuse-activacion';
