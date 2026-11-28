@@ -71,8 +71,8 @@ async function snapshot(client: pg.Client): Promise<Snapshot> {
     WHERE table_schema = 'sports_management' AND table_type = 'BASE TABLE'
     ORDER BY table_name
   `);
-  assert.equal(tables.length, 112,
-    'La base debe conservar las 111 tablas anteriores y la tabla privada de cuotas públicas de PDGLD-32.');
+  assert.equal(tables.length, 114,
+    'La base debe conservar las 112 tablas integradas y las dos tablas privadas de segundo factor de PDGLD-33.');
   assert.ok(tables.some(({ table_name }) => table_name === 'club_affiliation_categories'),
     'Debe existir la tabla de categorías de afiliación de PDGLD-57.');
   assert.ok(tables.some(({ table_name }) => table_name === 'team_enrollment_operations'),
@@ -81,7 +81,7 @@ async function snapshot(client: pg.Client): Promise<Snapshot> {
     'Debe existir exactamente la tabla de correo pendiente añadida por 20261105020000_pdgld118_pending_email.');
   for (const name of ['player_identity_corrections', 'player_identity_correction_evidence',
     'season_person_identity_snapshots', 'season_identity_closures', 'season_registration_history',
-    'referee_operations', 'referee_presentations', 'referee_presentation_credentials', 'password_recovery_budgets']) {
+    'referee_operations', 'referee_presentations', 'referee_presentation_credentials', 'password_recovery_budgets', 'mfa_factors', 'mfa_recovery_codes']) {
     assert.ok(tables.some(({ table_name }) => table_name === name), `Debe conservarse la tabla privada ${name}.`);
   }
   const result: Snapshot = {};
