@@ -123,6 +123,11 @@ export async function runMfaAcceptance(t: TestContext, db: pg.Client, origin: st
     }finally{await db.query('DROP TRIGGER mfa_test_fail ON sports_management.authentication_events; DROP FUNCTION sports_management.mfa_test_fail_audit()');}
     await confirm(b,e,200);await b.assertAccess(401);
   });
+  await t.test('cerrar otra sesión y activar MFA simultáneamente no invierte los bloqueos',async()=>{
+    const a=await actor(),b=await login(a.username),other=await login(a.username),e=await begin(b),csrfToken=await other.csrf();
+    const [activation,logout]=await Promise.all([confirm(b,e),other.request('/api/auth/signout',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({csrfToken,callbackUrl:`${origin}/login`,json:'true'})})]);
+    assert.equal(activation.codes?.length,10);assert.equal(logout.status,200);await other.assertAccess(401);
+  });
   await t.test('acuse descartado no duplica emisión ni consumo; consulta conserva estado oficial',async()=>{
     const a=await actor(),b=await login(a.username),e=await begin(b);
     const committed=await b.request('/api/auth/two-factor',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({action:'confirm',operation:e.operation,revision:e.revision,code:code(e.secret,-1)})});

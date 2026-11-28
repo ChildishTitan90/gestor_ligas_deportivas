@@ -55,6 +55,9 @@ export async function createIdentityToken(identity: User): Promise<JWT> {
 export async function revokeIdentityToken(token: JWT | null) {
   if (typeof token?.sid !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(token.sid) || typeof token.sub !== "string") return;
   return getPrisma().$transaction(async (tx) => {
+    // Same order as MFA revocation: user -> sessions -> event (the event FK locks the user).
+    // Otherwise logout can hold a session while MFA holds its user, forming a deadlock.
+    if (!await lockAuthUser(tx, token.sub!)) return;
     const now = new Date();
     const result = await tx.sessions.updateMany({
       where: { token_hash: hashSessionKey(token.sid!), user_id: token.sub, revoked_at: null },
