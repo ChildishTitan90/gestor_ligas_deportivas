@@ -141,9 +141,14 @@ try {
       has_column_privilege('sports_management.standing_versions','input_fingerprint','SELECT') AS can_read_fingerprint,
       has_column_privilege('sports_management.standing_versions','calculation_data','SELECT') AS can_read_snapshot,
       has_column_privilege('sports_management.match_results','home_score','UPDATE') AS can_write_score,
-      has_column_privilege('sports_management.standing_versions','status','UPDATE') AS can_write_version`);
+      has_column_privilege('sports_management.standing_versions','status','UPDATE') AS can_write_version,
+      has_column_privilege('sports_management.standing_versions','validated_by','UPDATE') AS can_write_validator,
+      has_column_privilege('sports_management.standing_versions','input_fingerprint','UPDATE') AS can_write_fingerprint,
+      has_column_privilege('sports_management.standing_versions','calculation_data','UPDATE') AS can_write_snapshot,
+      has_column_privilege('sports_management.standing_versions','version_number','UPDATE') AS can_write_number`);
     assert.deepEqual(privileges, { role: PREVIEW_ROLE, results_rls: true, versions_rls: true,
-      can_read_score: true, can_read_fingerprint: true, can_read_snapshot: true, can_write_score: false, can_write_version: false });
+      can_read_score: true, can_read_fingerprint: true, can_read_snapshot: true, can_write_score: false, can_write_version: true,
+      can_write_validator: true, can_write_fingerprint: false, can_write_snapshot: false, can_write_number: false });
   } finally {
     await runtime.end();
   }
