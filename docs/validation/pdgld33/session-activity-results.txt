@@ -1,0 +1,21 @@
+
+> gestor_ligas_deportivas@0.1.0 test:session-activity
+> node --import tsx --test src/features/auth/components/session-activity.test.mjs
+
+✔ guarda exacta: development permite solo la ruta de preview (1.662791ms)
+✔ entrar limpia listeners y ambos temporizadores; salir reinicia la consulta y listeners (147.704958ms)
+✔ navegar con sesión pendiente la aborta y no programa reintentos en preview (34.575417ms)
+✔ también cancela CSRF pendiente y no envía actividad después de navegar (40.228042ms)
+✔ producción y test no omiten el monitor al visitar la misma ruta (65.2855ms)
+✔ revocar la sesión conserva el resultado público de confirmación; gestión sigue redirigiendo (50.88725ms)
+✔ vencer la sesión en captura permite reautenticar sin abandonar el borrador (77.658417ms)
+✔ otra cuenta tras vencer la sesión retira la captura anterior de la pantalla (60.619416ms)
+✔ MFA conserva solo el acuse de entrega única tras revocación; las demás pantallas siguen redirigiendo (125.047667ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1979.561667

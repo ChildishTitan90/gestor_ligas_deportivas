@@ -29,13 +29,13 @@ El acuerdo autoriza la implementación. El procedimiento humano si se pierden el
 
 ## Integración comprobada en el código actual
 
-`src/server/auth/options.ts` conserva Credentials de NextAuth 4, CSRF, JWT cifrado y sesión pública mínima. `credentials.ts` valida contraseña y serializa por usuario; `persistent-session.ts` crea sesión y LOGIN_OK en una transacción. `token.ts` revalida sesión persistente en cada lectura. `session.ts` separa identidad autenticada de operativa. `request-identity.ts` obtiene identidad privada de cookie, ignora Authorization y se usa también en escrituras: deberá impedir operaciones de cuenta desde un desafío pendiente.
+`src/server/auth/options.ts` conserva Credentials de NextAuth 4, CSRF, JWT cifrado y sesión pública mínima. `credentials.ts` valida contraseña y serializa por usuario; `persistent-session.ts` crea sesión y LOGIN_OK en una transacción. `token.ts` revalida sesión persistente en cada lectura. `session.ts` separa identidad autenticada de operativa. `request-identity.ts` obtiene identidad privada de cookie, ignora Authorization y se usa también en escrituras: impide operaciones de cuenta desde un desafío pendiente.
 
-El baseline contenía `users.encrypted_mfa_secret`, pero no confirma estado de enrolamiento, prevención de repetición ni desafío pendiente. `sessions` no tiene estado de segundo factor. La presencia de una columna no acredita MFA implementado. No reutilizar consultas generales de cuentas para leer el secreto ni modificar `0_init`.
+El baseline contenía `users.encrypted_mfa_secret`, pero no confirma estado de enrolamiento, prevención de repetición ni desafío pendiente. El baseline no incluía estado de segundo factor en `sessions`; la migración de esta historia lo agrega. La presencia de una columna no acredita MFA implementado. No reutilizar consultas generales de cuentas para leer el secreto ni modificar `0_init`.
 
-`authentication_events` es inmutable y su conjunto de acciones está restringido por SQL. Definir eventos MFA y revisar el trigger de auditoría de usuarios antes de ampliar acciones: nunca registrar secreto, URI de enrolamiento, códigos, contraseña o payload completo. Revisar también las proyecciones de bitácora integradas por PDGLD-91.
+`authentication_events` es inmutable y su conjunto de acciones está restringido por SQL. Los eventos MFA se agregan a la restricción SQL y solo registran identidad, acción y fecha: nunca registrar secreto, URI de enrolamiento, códigos, contraseña o payload completo. Revisar también las proyecciones de bitácora integradas por PDGLD-91.
 
-## Estados y autoridad previstos
+## Estados y autoridad
 
 | Estado | Permitido | Prohibido |
 | --- | --- | --- |
@@ -43,6 +43,7 @@ El baseline contenía `users.encrypted_mfa_secret`, pero no confirma estado de e
 | Configuración pendiente | Consultar estado propio, confirmar o cancelar; login actual sin cambio | Mostrar factor activo o bloquear cuenta por iniciar alta |
 | Factor activo | Configuración propia y cambio/desactivación con nueva prueba | Obtener sesión operativa solo con contraseña |
 | Sesión pendiente | Verificar desafío propio o cerrar sesión | Gestión, API operativa, cambio de contraseña/correo y reset desde esa sesión |
+| Recuperación restringida | Consultar estado, confirmar o cancelar el factor nuevo y cerrar sesión | API/pantallas operativas, verificar el factor anterior para promover esa sesión |
 | Desafío vencido/revocado | Volver a login | Renovarlo mediante actividad o payload update de NextAuth |
 | Cambio pendiente | Confirmar factor nuevo; mantener el anterior hasta commit | Sustituir secreto antes de confirmación |
 
@@ -68,20 +69,29 @@ Si se abandona la recuperación o caduca, el factor anterior se conserva y el c�
 
 Bloquear por cuenta antes de estado MFA/códigos; coordinar el orden con el bloqueo de sesiones existente para evitar interbloqueos. Consumir código, actualizar versión/estado, revocar y auditar en la misma transacción. Dos confirmaciones o recuperaciones concurrentes tienen un solo ganador. Una respuesta perdida no permite repetir emisión ni reconstruir códigos en claro: ofrecer consulta del estado oficial y recuperación explícita del flujo.
 
-## Vistas previstas
+## Vistas implementadas
 
 Configuración dentro de ManagementShell, con navegación calculada en servidor. Desafío fuera del shell operativo, con ThemeSelector y salida compartida donde corresponda. Reutilizar FormDialog para confirmaciones breves; SelectField solo si hay una elección real entre TOTP y recuperación. Conservar los campos cerrados y los tokens actuales.
 
 Mostrar claramente «Pendiente de confirmar», «Activo» y «Falta verificar tu acceso». Diferenciar envío, error, bloqueo, caducidad, resultado incierto y acuse oficial. No guardar material de enrolamiento ni códigos en localStorage/IndexedDB. Advertir pérdida total antes de activar y pedir conservar códigos antes de abandonar su única entrega. Revisar foco tras error/acuse, Escape, retorno de foco, teclado, móvil, claro/oscuro y acceso directo denegado con navegador real.
 
-## Plan de persistencia por coordinar
+## Persistencia y configuración de ambientes
 
 Migración aditiva: tablas privadas mfa_factors y mfa_recovery_codes, y estado y plazo en sessions. La clave MFA_ENCRYPTION_KEY es exclusiva del backend y contiene 32 bytes aleatorios en hexadecimal. Debe conservarse estable en cada ambiente. El formato v1 permite versionar una rotación futura; cambiar la clave sin migrar los secretos impide verificarlos.
 
-Preparar permisos explícitos de aplicación, plan Preview con RLS y plan de seguridad de producción conforme al pipeline. Probar migraciones con datos existentes en PostgreSQL desechable y rol limitado. No aplicar migraciones a la base habitual ni a Supabase como prueba.
+El plan de permisos del backend y Preview incluye las dos tablas privadas y las columnas MFA de sesión. La migración tiene un plan de seguridad con checksum; las suites reconstruyen bases desechables, conservan usuarios y sesiones existentes y prueban el rol limitado con RLS. No aplicar migraciones a la base habitual ni a Supabase como prueba.
 
 ## Fuentes comprobadas el 28/11/2026
 
 El [ERS disponible en Drive](https://docs.google.com/document/d/1iJRdP4IOxhM__ft8X_y5gWOeOOflszzZcCvfqr4ckPU/edit) es la versión 0.1, modificada el 03/10/2026. Acredita RNF02 (RBAC y protección de información), pero contiene únicamente RF01–RF05. Las búsquedas por ERS y RF18 no localizaron una versión que permita cotejar RF18 o su prioridad. La elegibilidad y los criterios de MFA provienen de PDGLD-33; la política detallada y la recuperación fueron confirmadas por Nickte. Esto no constituye aceptación de la Liga ni verificación del RF18 en el ERS.
 
 La recuperación de contraseña de PDGLD-32 no retira ni reemplaza el segundo factor. El procedimiento humano ante pérdida total sigue pendiente de definición por la Liga/equipo. No existe bypass administrativo ni recuperación MFA por correo.
+
+
+## Integración con tesorería
+
+El 28/11/2026 se integró `origin/develop` `c3d1fae`, que ya contiene el PR #74 de Víctor. Se conservaron sus modelos e índices de cargos, políticas de automatización, migraciones, navegación, permisos Preview, columna de correlación de auditoría y jobs de CI. MFA añade sus propias tablas y columnas de sesión. No se modifican reglas ni migraciones de tesorería.
+
+El reloj de vigencia se evalúa después de bloquear y leer la sesión: una renovación concurrente de actividad no vuelve futura la fecha del registro. Logout y MFA mantienen el orden de bloqueo cuenta → sesiones → evento. Ambas carreras tienen pruebas con PostgreSQL real.
+
+Tras una operación confirmada que revoca sesiones, el monitor global conserva únicamente el acuse y los códigos en memoria hasta su confirmación por el usuario. Este tratamiento de presentación se limita a las pantallas MFA; las páginas y API siguen denegando acceso. No se almacenan los códigos en persistencia del navegador.

@@ -1,40 +1,68 @@
 # PDGLD-33 · Evidencia y matriz de aceptación
 
-28/11/2026. Rama `feat/PDGLD-33-verificacion-dos-pasos`, base `60dfa29`. Contrato confirmado por Nickte y coordinación registrada con Víctor. `skills-lock.json` se conserva fuera de la entrega.
+28/11/2026. Código funcional probado: `5031d6837a5bfe9bb37064e014b5d7d1ad54d157`. `develop` integrado: `c3d1fae` (incluido PR #74 de Víctor). [PR #76](https://github.com/ChildishTitan90/gestor_ligas_deportivas/pull/76). La publicación posterior de esta evidencia solo agrega documentación/capturas; el CI del SHA final del PR vuelve a comprobar la entrega completa.
 
-Fuentes: PDGLD-33, PDGLD-168/169/170, PR #74 y [contrato de implementación](../architecture/two-factor-authentication.md). La traza RF18/RNF02 proviene de Jira. El ERS completo queda por cotejar si el equipo lo mantiene fuera del repositorio.
+## Entorno, fuentes y conservación
 
-## Matriz de aceptación
+[Metadatos del entorno](pdgld33/environment.json). Node 24.22.0, Prisma 7.10.1, NextAuth 4.24.15, Chrome 158.0.8127.88 y PostgreSQL 15.19/17.12 en contenedores exclusivos de PDGLD-33. Cada ejecución crea y elimina bases aleatorias. La aplicación utiliza `gestor_ligas_preview`, sin superusuario ni BYPASSRLS y con RLS activo; la conexión propietaria se usa exclusivamente para migraciones y fixtures sintéticos. No se usaron bases habituales, Supabase ni proveedores reales.
 
-Usar esta matriz para la aceptación funcional. La sección de resultados registra la evidencia disponible. Actor, contexto, pasos, resultado, versión y evidencia saneada deben registrarse por caso. No sustituir PostgreSQL por mocks al acreditar persistencia.
+El árbol original de `/Users/nickserrato/Documents/Proyectos/gestor_ligas_deportivas` se conserva. Se trabajó en `/private/tmp/pdgld33-review-20261128` desde la rama publicada `de459e5`. `skills-lock.json` no forma parte del diff ni del PR. La integración preserva las migraciones de ambas entregas, esquema, navegación, permisos Preview, correlación de auditoría y CI de tesorería.
 
-| Criterio / caso | Ejecución y evidencia requerida | Responsable de completar |
+Se consultaron PDGLD-33 y PDGLD-168/169/170, sin comentarios al revisarlos. El [ERS disponible](https://docs.google.com/document/d/1iJRdP4IOxhM__ft8X_y5gWOeOOflszzZcCvfqr4ckPU/edit), versión 0.1, acredita RNF02 y contiene RF01–RF05; no permite cotejar RF18. Las búsquedas adicionales en Drive y Confluence no localizaron una versión con RF18. Elegibilidad y criterios proceden de Jira; TOTP y recuperación fueron confirmados por Nickte. La prioridad/aceptación de Liga no se deduce de esta implementación. [Contrato](../architecture/two-factor-authentication.md).
+
+## Resultados observados
+
+| Criterio | Evidencia ejecutada | Resultado |
 | --- | --- | --- |
-| Elegibilidad | Cada uno de los tres roles; asignación vencida, revocada y rol ajeno; configuración propia y UUID ajeno | Implementación y pruebas: agente/Nick; contrato compartido: Víctor |
-| Alta incompleta | Iniciar, abandonar, caducar, cancelar y volver a login; no activo ni bloqueo silencioso | Agente/Nick |
-| Activación | Código válido confirma; fallo no activa; dos confirmaciones concurrentes, un ganador | Agente/Nick |
-| Sesión pendiente | Contraseña válida produce desafío; URL directa/API/cambio de contraseña y correo denegados; update manipulado no promueve sesión | Agente/Nick |
-| Login completo | Código válido y sesión operativa; LOGIN_OK solo según contrato confirmado | Agente/Nick |
-| Códigos inválidos | Formato inválido, incorrecto, vencido, ventana tolerada y repetido; reloj sintético en suite, no alterar reloj del equipo | Agente/Nick |
-| Intentos | Quinto fallo bloquea; otra sesión/desafío no reinicia; plazo se cumple sin prolongación por intento | Agente/Nick |
-| Caducidad | Pendiente no se renueva mediante actividad, recarga o JWT update; cookie vieja no revive | Agente/Nick |
-| Cambio | Prueba actual, nuevo factor confirmado antes de sustituir, fallo/caducidad conserva anterior | Agente/Nick |
-| Desactivación | Prueba exigida, revisión vigente, acuse y revocación total | Agente/Nick |
-| Pérdida del factor | Recuperación desde pantalla real; consumo único y concurrencia; pérdida de ambos mecanismos explícita | Política: usuario/equipo; ejecución: agente/Nick |
-| Auditoría | Evento correcto sin secretos; fallo de auditoría revierte operación; bitácora no expone material sensible | Agente/Nick; revisión compartida: Víctor |
-| Revocación | Dos navegadores/cookies previos denegados tras cada operación crítica; nuevo login obligatorio | Agente/Nick |
-| Regresión | Login sin factor, cambio obligatorio, bloqueo de contraseña, recuperación de contraseña sin retirar MFA implícitamente | Agente/Nick |
-| Datos existentes | Migraciones aditivas en base desechable; usuarios, sesiones y ACL/RLS conservados; rol limitado sin acceso general a secretos | Agente/Nick; diseño compartido: Víctor |
-| UI | Pantallas reales con NextAuth/PostgreSQL sintéticos; 390/1280 px, claro/oscuro, Tab/Enter/Escape, foco y errores; auditar con web-design-guidelines y verificar hallazgos en navegador | Agente/Nick; revisión humana independiente |
-| Incertidumbre | Descartar acuse después del commit: consulta segura, sin doble consumo ni regeneración automática de códigos | Agente/Nick |
-| Entrega | typecheck, lint, suites nuevas conectadas al runner y CI; PR revisado, integración y aceptación | Agente/Nick prepara; otra persona revisa; equipo integra/acepta |
+| Roles y propiedad | HTTP/SQL: SUPERADMIN, EXECUTIVE_PRESIDENT, DISCIPLINARY_BOARD; rol ajeno, ausente o vencido; operación de otra sesión y userId manipulado; Origin ajeno | Pasa |
+| Alta incompleta y confirmada | Iniciar no activa ni bloquea el flujo sin MFA; código incorrecto no activa; caducidad del pendiente; confirmaciones concurrentes con un ganador; diez códigos nuevos y revocación | Pasa |
+| Solo contraseña | Sesión PENDING; `/api/access`, páginas directas y cambio de contraseña denegados; update manipulado no promueve ni renueva el plazo | Pasa |
+| TOTP | HTTP inválido, vencido y valor exacto reutilizado; vectores RFC 6238, ±1 intervalo y límites exactos con reloj sintético en pruebas puras | Pasa |
+| Cinco fallos y bloqueo | Quinto fallo devuelve 429; otro desafío conserva el mismo plazo; quince minutos y no extensión comprobados en regla pura | Pasa |
+| Cambio/desactivación | Contraseña y factor actual/respaldo; confirmación errónea o vencida conserva factor anterior; cambio y desactivación revocan otras cookies; login sin MFA tras desactivar | Pasa |
+| Recuperación con último código | Dos sesiones consumen concurrentemente el último respaldo: un ganador, acceso únicamente RECOVERY; confirma TOTP nuevo, recibe diez códigos y vuelve a entrar con contraseña y TOTP nuevo | Pasa |
+| Abandono/caducidad | Cancelación en Chrome/HTTP y caducidad persistida de recuperación: sesión denegada, secreto anterior conservado y respaldo consumido; reutilización rechazada; autenticador anterior permite un nuevo acceso | Pasa |
+| Auditoría y atomicidad | Eventos MFA mínimos, inmutabilidad, denegación de roles API, ausencia de secretos/códigos; fallo sintético de auditoría revierte factor, códigos y revocación | Pasa |
+| Actividad y cierre concurrentes | Una renovación durante un bloqueo de fila no invalida la sesión; activación y cierre de otra sesión simultáneos, con orden cuenta → sesiones → evento y resultados consistentes | Pasa |
+| Acuse descartado | HTTP: se descarta la entrega tras commit; no se repite emisión ni activación, la consulta oficial conserva el factor y diez hashes | Pasa; pérdida de entrega simulada, commit PostgreSQL real |
+| Migración | Segunda base desechable con usuarios/sesiones existentes y marcadores sintéticos coherentes: conserva datos, instala RLS, aplica restricciones y detiene secretos heredados ambiguos | Pasa |
+| Chrome y accesibilidad | Pantallas reales 390/1280, claro/oscuro: alta/confirmación, error/foco, entrega única, reingreso por formulario real, selector con teclado, aviso anterior al consumo, recuperación/cancelación, diálogo, Escape/retorno de foco y desactivación | Pasa; capturas saneadas |
+| Sin MFA | HTTP: cuentas sin factor conservan acceso; alta sin confirmar no cambia su login; desactivación permite nuevo login sin desafío | Pasa; regresión completa adicional en CI |
 
-## Comprobaciones
+La recuperación de contraseña (PDGLD-32) y la recuperación MFA siguen separadas. No hay bypass administrativo ni recuperación MFA por correo. La pérdida de autenticador y de todos los códigos se explica antes de activar, pero su procedimiento humano continúa pendiente.
 
-- Pruebas unitarias: cinco casos de TOTP, cifrado y recuperación. Trece regresiones de sesión, política, entrada y mensajes de login.
-- La suite `node scripts/test-auth.mjs --two-factor` crea una base temporal, aplica las migraciones, usa el rol limitado de Preview e inicia Next y Chrome. Cubre el desafío, acceso operativo restringido, alta, recuperación concurrente con el último código, revocación, cancelación y bloqueo entre desafíos.
-- El workflow ejecuta la suite con PostgreSQL 15 y 17. Validar allí o en una conexión aislada local y adjuntar resultados antes de recomendar cierre.
+## Comandos y artefactos
 
-## Revisión y aceptación
+```sh
+# Contenedores desechables propios ya iniciados; nunca usar las bases habituales.
+DIRECT_URL=<conexion-desechable-loopback:55415> AUTH_TEST_POSTGRES_PORT=55415 node scripts/test-auth.mjs --two-factor
+DIRECT_URL=<conexion-desechable-loopback:55417> AUTH_TEST_POSTGRES_PORT=55417 node scripts/test-auth.mjs --two-factor
+# MFA_EVIDENCE_DIR permite guardar capturas; se ocultan secretos antes de capturarlas.
+npx --no-install next typegen
+npm run typecheck
+npm run lint
+npx --no-install prisma validate
+npm run ci:guard-migrations
+npm run test:ci
+```
 
-Registrar el enlace del PR, revisión independiente, CI y aceptación funcional. El procedimiento humano al perder ambos mecanismos queda pendiente de acuerdo. La integración en develop y las transiciones de Jira corresponden al usuario.
+- [PostgreSQL 15: 11 pruebas, cero fallos](pdgld33/pg15/run.txt); [PostgreSQL 17: 11 pruebas, cero fallos](pdgld33/pg17/run.txt).
+- [51 pruebas unitarias y de regresión pertinentes, cero fallos](pdgld33/unit-results.txt): TOTP/cifrado/respaldo, sesiones, login, mantenimiento de cuentas, credencial administrativa y recuperación de contraseña.
+- [Monitor de sesión: nueve pruebas, cero fallos](pdgld33/session-activity-results.txt), incluida la conservación de la entrega única sin conceder acceso operativo.
+- [Seed e integridad](pdgld33/seed-results.txt): comprobación exacta de 114 tablas, transacciones, idempotencia y perfil demo; cero fallos.
+- `test:ci`: 100 pruebas, cero fallos, incluidos permisos mínimos, planes de producción y adaptación del runner aislado. La referencia de migraciones existentes permanece intacta.
+- [Resultados de Chrome PG15](pdgld33/pg15/browser-results.json) y [PG17](pdgld33/pg17/browser-results.json). Capturas: [configuración móvil clara](pdgld33/pg17/configuracion-390-light.png), [aviso móvil oscuro](pdgld33/pg17/recuperacion-aviso-390-dark.png), [desactivación móvil oscura](pdgld33/pg17/desactivacion-confirmacion-390-dark.png). Cada recorrido también dispone de 1280 px y del otro tema.
+- El workflow ejecuta la suite MFA en PostgreSQL 15 y 17 dentro de los jobs de base de datos requeridos. El [CI del código funcional 5031d68](https://github.com/ChildishTitan90/gestor_ligas_deportivas/actions/runs/46196483903) terminó aprobado, incluidos MFA, autenticación, seed y ambos PostgreSQL. Consultar [CI asociado al SHA final](https://github.com/ChildishTitan90/gestor_ligas_deportivas/pull/76/checks), incluido `CI listo para integrar`.
+
+Se corrigieron los fallos observados durante la preparación: contexto de auditoría del fixture, coherencia de marcadores del entorno sintético, preservación de límites del runner, foco del diálogo, orden de bloqueos y carreras del harness de cookies/intervalo, vigencia evaluada antes de un bloqueo e importación de navegación desde lecturas puras. El monitor global conserva el acuse MFA en memoria tras revocar la sesión, sin relajar controles del servidor. Los fixtures esperan margen antes de generar un TOTP del intervalo anterior; el verificador conserva sus treinta segundos, ±1 y rechazo de reutilización. No se atribuye validez a una ejecución fallida anterior. El runner agregado de autorización conserva su restricción a 5432/5433; los puertos alternativos están acotados a MFA, y CI ejecuta las regresiones generales en 5432.
+
+## Revisión, aceptación y recomendación Jira
+
+| Ticket | Recomendación | Evidencia y pendiente / responsable |
+| --- | --- | --- |
+| PDGLD-168 | Lista para revisión; no cerrar todavía | Contrato y vistas verificadas en Chrome. Falta revisión independiente de UI/teclado por otra persona del equipo. |
+| PDGLD-169 | Lista para revisión; no cerrar todavía | Persistencia, autorización, concurrencia, auditoría, revocación y migración acreditadas. Falta revisión técnica independiente. |
+| PDGLD-170 | Mantener abierta hasta aceptación e integración | Matriz ejecutada, CI enlazado. Falta revisión, merge a develop y aceptación funcional por Nickte/equipo. |
+| PDGLD-33 | Mantener abierta | No se acredita cierre solo por código o CI. Requiere las etapas anteriores y aceptación de los criterios por el equipo/Liga. |
+
+El revisor debe comprobar contrato, migración y límites de autoridad, repetir alta/recuperación/desactivación con datos sintéticos y revisar ambos temas y teclado. Nickte conserva el merge final y las transiciones Jira. Liga/equipo debe cotejar RF18/prioridad y acordar el procedimiento humano de pérdida total. El responsable del ambiente debe configurar una `MFA_ENCRYPTION_KEY` exclusiva y estable antes de habilitar MFA allí; no se desplegó ni configuró producción en esta tarea.
