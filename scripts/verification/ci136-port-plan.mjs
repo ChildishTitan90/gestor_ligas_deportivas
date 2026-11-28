@@ -49,7 +49,7 @@ export function ci136CopySources(sources, proof) {
   };
   return {
     auth: replaceOnce(sources.auth,
-      "!['5432', '5433'].includes(target.port || '5432')",
+      "!['5432', '5433'].includes(target.port || '5432') && !(testPort && target.port === testPort)",
       "!['55433'].includes(target.port)"),
     seed: replaceOnce(sources.seed,
       "!['5432', '5433'].includes(target.port)",

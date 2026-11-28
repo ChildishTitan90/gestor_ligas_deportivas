@@ -46,6 +46,12 @@ export function TwoFactorWorkspace({
   const [copied, setCopied] = useState(false),
     [deadline, setDeadline] = useState<string | null>(null);
   const [recovering, setRecovering] = useState(recovery);
+  const unloadWarning = useRef<((event: BeforeUnloadEvent) => void) | null>(null);
+  function leaveCompletedFlow(path: string) {
+    if (unloadWarning.current) window.removeEventListener("beforeunload", unloadWarning.current);
+    unloadWarning.current = null;
+    window.location.replace(path);
+  }
   useEffect(() => {
     if (message) notice.current?.focus();
   }, [message]);
@@ -55,8 +61,9 @@ export function TwoFactorWorkspace({
       event.preventDefault();
       event.returnValue = "";
     };
+    unloadWarning.current = warn;
     window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
+    return () => { window.removeEventListener("beforeunload", warn); if (unloadWarning.current === warn) unloadWarning.current = null; };
   }, [enrollment, codes]);
   async function send(command: TwoFactorCommand) {
     if (flight.current) return null;
@@ -95,10 +102,10 @@ export function TwoFactorWorkspace({
     const data = await send({ action: "status" });
     if (!data) return;
     setState(data);
-    setEnrollment(null);
+    setEnrollment(current => data.pending && data.revision === current?.revision ? current : null);
     setPassword("");
     setCode("");
-    if (data.pending)
+    if (data.pending && (!enrollment || data.revision !== enrollment.revision))
       setMessage(
         "Hay una configuración pendiente. Por seguridad no se vuelve a mostrar la clave. Puedes iniciar otra configuración si conservas acceso al factor anterior. En recuperación, cierra sesión y usa otro código para reiniciar.",
       );
@@ -141,7 +148,7 @@ export function TwoFactorWorkspace({
       );
     }
     if (data.code === "VERIFIED") {
-      window.location.replace("/access");
+      leaveCompletedFlow("/access");
     }
     if (data.code === "REAUTHENTICATE") {
       setEnrollment(null);
@@ -234,7 +241,7 @@ export function TwoFactorWorkspace({
             disabled={codes.length > 0 && !copied}
             onClick={() => {
               setCodes(null);
-              window.location.replace("/login");
+              leaveCompletedFlow("/login");
             }}
           >
             Volver a iniciar sesión
@@ -351,8 +358,9 @@ export function TwoFactorWorkspace({
                   </label>
                 )}
                 <p id="mfa-help" className="text-sm leading-6 text-muted">
-                  {method === "backup" && challenge && !enrollment
-                    ? "El código se consumirá y solo permitirá configurar un factor nuevo. Si abandonas o caduca el plazo, el código seguirá consumido y el autenticador anterior seguirá activo. Al confirmar recibirás códigos nuevos y deberás iniciar sesión otra vez."
+                  {method === "backup" && !enrollment
+                    ? challenge ? "El código se consumirá y solo permitirá configurar un factor nuevo. Si abandonas o caduca el plazo, el código seguirá consumido y el autenticador anterior seguirá activo. Al confirmar recibirás códigos nuevos y deberás iniciar sesión otra vez."
+                      : "El código se consume al comprobar tu identidad. Si cancelas o caduca el cambio, permanece consumido y el factor anterior sigue activo. Al desactivar se revocan tus sesiones."
                     : "Cinco fallos bloquean la verificación durante 15 minutos. Un código de la aplicación no puede reutilizarse; espera al siguiente intervalo."}
                 </p>
                 {!challenge && !enrollment && (
@@ -393,7 +401,7 @@ export function TwoFactorWorkspace({
                           revision: enrollment.revision!,
                         });
                         if (data?.code === "REAUTHENTICATE")
-                          window.location.replace("/login");
+                          leaveCompletedFlow("/login");
                         else if (data) {
                           setEnrollment(null);
                           await status();
@@ -408,7 +416,7 @@ export function TwoFactorWorkspace({
                       type="button"
                       disabled={busy || uncertain}
                       className="min-h-12 rounded-xl border border-border px-5 text-danger"
-                      onClick={() => setDisable(true)}
+                      onClick={(event) => { if (event.currentTarget.form?.reportValidity()) setDisable(true); }}
                     >
                       Desactivar factor
                     </button>

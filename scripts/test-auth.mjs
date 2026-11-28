@@ -27,10 +27,12 @@ function localConnection() {
   try { target = new URL(process.env.DIRECT_URL ?? ''); } catch {
     throw new Error('Configura DIRECT_URL para PostgreSQL local en .env.');
   }
+  const testPort = process.env.AUTH_TEST_POSTGRES_PORT;
+  if (testPort && !['55415', '55417'].includes(testPort)) throw new Error('Puerto de PostgreSQL de pruebas inválido.');
   if (!['postgres:', 'postgresql:'].includes(target.protocol) ||
       !['localhost', '127.0.0.1', '[::1]'].includes(target.hostname) || target.hash ||
-      !['5432', '5433'].includes(target.port || '5432')) {
-    throw new Error('Las pruebas solo aceptan PostgreSQL loopback en puertos 5432/5433.');
+      !['5432', '5433'].includes(target.port || '5432') && !(testPort && target.port === testPort)) {
+    throw new Error('Las pruebas solo aceptan PostgreSQL loopback en 5432/5433 o AUTH_TEST_POSTGRES_PORT explícito.');
   }
   for (const [key] of target.searchParams) {
     // schema se descarta: Prisma configura public y los modelos su propio schema.
@@ -304,7 +306,7 @@ try {
     const fixture = new pg.Client({ connectionString: databaseUrl });
     await fixture.connect();
     const runtimePassword = randomBytes(32).toString('base64url');
-    try { previewRoles = await preparePreviewRuntime(fixture, databaseName, runtimePassword); }
+    try { previewRoles = await preparePreviewRuntime(fixture, databaseName, runtimePassword, process.env.AUTH_TEST_POSTGRES_PORT ? { isolatedPort: Number(process.env.AUTH_TEST_POSTGRES_PORT) } : {}); }
     finally { await fixture.end(); }
     const runtimeUrl = new URL(databaseUrl);
     runtimeUrl.username = 'gestor_ligas_preview';
@@ -491,7 +493,7 @@ try {
   // Mensajes de librerías no se interpolan: pueden contener usuario/conexión/hash.
   const safeMessages = new Set([
     'Configura DIRECT_URL para PostgreSQL local en .env.',
-    'Las pruebas solo aceptan PostgreSQL loopback en puertos 5432/5433.',
+    'Las pruebas solo aceptan PostgreSQL loopback en 5432/5433 o AUTH_TEST_POSTGRES_PORT explícito.',
     'DIRECT_URL contiene parámetros no permitidos para pruebas locales.',
     'Detén el servidor npm run dev antes de ejecutar estas pruebas.',
     'Uso: node scripts/test-auth.mjs [--demo | --affiliation-demo | --authorization | --benchmark-options | --affiliations | --team-enrollments | --preview | --preview-competitions | --preview-recovery | --competitions | --players | --documents-real].',

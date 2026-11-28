@@ -79,3 +79,9 @@ Mostrar claramente «Pendiente de confirmar», «Activo» y «Falta verificar tu
 Migración aditiva: tablas privadas mfa_factors y mfa_recovery_codes, y estado y plazo en sessions. La clave MFA_ENCRYPTION_KEY es exclusiva del backend y contiene 32 bytes aleatorios en hexadecimal. Debe conservarse estable en cada ambiente. El formato v1 permite versionar una rotación futura; cambiar la clave sin migrar los secretos impide verificarlos.
 
 Preparar permisos explícitos de aplicación, plan Preview con RLS y plan de seguridad de producción conforme al pipeline. Probar migraciones con datos existentes en PostgreSQL desechable y rol limitado. No aplicar migraciones a la base habitual ni a Supabase como prueba.
+
+## Fuentes comprobadas el 28/11/2026
+
+El [ERS disponible en Drive](https://docs.google.com/document/d/1iJRdP4IOxhM__ft8X_y5gWOeOOflszzZcCvfqr4ckPU/edit) es la versión 0.1, modificada el 03/10/2026. Acredita RNF02 (RBAC y protección de información), pero contiene únicamente RF01–RF05. Las búsquedas por ERS y RF18 no localizaron una versión que permita cotejar RF18 o su prioridad. La elegibilidad y los criterios de MFA provienen de PDGLD-33; la política detallada y la recuperación fueron confirmadas por Nickte. Esto no constituye aceptación de la Liga ni verificación del RF18 en el ERS.
+
+La recuperación de contraseña de PDGLD-32 no retira ni reemplaza el segundo factor. El procedimiento humano ante pérdida total sigue pendiente de definición por la Liga/equipo. No existe bypass administrativo ni recuperación MFA por correo.

@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { verifyMfaMigration } from "./two-factor-migration";
+import { runMfaAcceptance } from "./two-factor-acceptance";
 import { setTimeout as delay } from "node:timers/promises";
 import { test } from "node:test";
 import pg from "pg";
@@ -30,14 +32,16 @@ async function waitFor(check: () => Promise<boolean>, description: string) {
   assert.fail(description);
 }
 
-test("TOTP: ingreso pendiente, recuperación del último código y revocación con acceso limitado", async () => {
+test("TOTP: ingreso pendiente, recuperación del último código y revocación con acceso limitado", async (t) => {
   const db = new pg.Client({ connectionString: dbUrl.href });
   await db.connect();
   try {
+    await t.test("migración aditiva conserva usuarios y sesiones; legado ambiguo se detiene", () => verifyMfaMigration(dbUrl.href));
     const { operational, idle } = (await createAuthFixtures(db)) as Record<
       string,
       { id: string; email: string }
     >;
+    await db.query("SELECT set_config('app.user_id',$1,false), set_config('app.reason','PDGLD-33 fixture sintético',false)", [operational.id]);
     const assigned = await db.query(
       `
       INSERT INTO sports_management.user_roles(user_id, role_id)
@@ -280,6 +284,7 @@ test("TOTP: ingreso pendiente, recuperación del último código y revocación c
     );
     assert.ok(blocked.retryAt);
     assert.equal(stillBlocked.retryAt, blocked.retryAt);
+    await runMfaAcceptance(t, db, origin.origin, operational.id);
   } finally {
     await db.end();
   }
