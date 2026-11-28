@@ -32,7 +32,8 @@ export function TwoFactorWorkspace({
   recovery?: boolean;
 }) {
   const flight = useRef(false),
-    notice = useRef<HTMLParagraphElement>(null);
+    notice = useRef<HTMLParagraphElement>(null),
+    dialogNotice = useRef<HTMLParagraphElement>(null);
   const [state, setState] = useState<TwoFactorResult | null>(null),
     [enrollment, setEnrollment] = useState<TwoFactorResult | null>(null);
   const [codes, setCodes] = useState<string[] | null>(null),
@@ -53,8 +54,8 @@ export function TwoFactorWorkspace({
     window.location.replace(path);
   }
   useEffect(() => {
-    if (message) notice.current?.focus();
-  }, [message]);
+    if (message) (disable ? dialogNotice : notice).current?.focus();
+  }, [message, disable]);
   useEffect(() => {
     if (!enrollment && !codes) return;
     const warn = (event: BeforeUnloadEvent) => {
@@ -187,6 +188,7 @@ export function TwoFactorWorkspace({
           : "Protege tu cuenta con una aplicación autenticadora. Es opcional para los roles autorizados. Activar, cambiar o desactivar cierra todas tus sesiones."}
       </p>
       <p
+        id="mfa-feedback"
         ref={notice}
         tabIndex={-1}
         role="status"
@@ -293,6 +295,8 @@ export function TwoFactorWorkspace({
                       id="mfa-password"
                       name="password"
                       type="password"
+                      aria-invalid={message === messages.INVALID_PROOF || undefined}
+                      aria-describedby="mfa-feedback"
                       autoComplete="current-password"
                       required
                       maxLength={1024}
@@ -353,7 +357,8 @@ export function TwoFactorWorkspace({
                       className={field}
                       value={code}
                       onChange={(e) => setCode(e.target.value)}
-                      aria-describedby="mfa-help"
+                      aria-invalid={message === messages.INVALID_PROOF || undefined}
+                      aria-describedby="mfa-feedback mfa-help"
                     />
                   </label>
                 )}
@@ -462,6 +467,7 @@ export function TwoFactorWorkspace({
           </button>
         }
       >
+        <p ref={dialogNotice} tabIndex={-1} role="status" aria-live="polite" className="text-sm text-danger">{message}</p>
         <p className="text-sm text-muted">
           Comprueba los datos capturados en la pantalla. Al confirmar volverás a
           iniciar sesión solo con contraseña.
