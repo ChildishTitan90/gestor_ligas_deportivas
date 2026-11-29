@@ -56,6 +56,14 @@ npm run test:ci
 
 Se corrigieron los fallos observados durante la preparación: contexto de auditoría del fixture, coherencia de marcadores del entorno sintético, preservación de límites del runner, foco del diálogo, orden de bloqueos y carreras del harness de cookies/intervalo, vigencia evaluada antes de un bloqueo e importación de navegación desde lecturas puras. El monitor global conserva el acuse MFA en memoria tras revocar la sesión, sin relajar controles del servidor. Los fixtures esperan margen antes de generar un TOTP del intervalo anterior; el verificador conserva sus treinta segundos, ±1 y rechazo de reutilización. No se atribuye validez a una ejecución fallida anterior. El runner agregado de autorización conserva su restricción a 5432/5433; los puertos alternativos están acotados a MFA, y CI ejecuta las regresiones generales en 5432.
 
+## Integración posterior de liguilla (#75)
+
+El 28 de noviembre se integró `origin/develop` en `ad2fb237b55457390b9950942645628cb9c71195` (PR #75 de Sergio), partiendo del último SHA publicado de #76, `b48e50d0b2658e54adfbe6b879c74e852250870f`. El conflicto de `scripts/preview/runtime-plan.mjs` se resolvió conservando las altas/actualizaciones MFA y las de fases y llaves. Se conserva `stage_id` solo al crear partidos y su prohibición de actualización. La regresión de permisos verifica ambos recorridos sin habilitar borrado de sus registros.
+
+Resultados locales sobre el árbol integrado: `npm run test:ci` (101/101); reglas de liguilla, cierre, fechas, canchas, PDF y criptografía MFA (27/27); `node scripts/test-scheduling-preview.mjs` (1/1, rol Preview con RLS); `node scripts/test-standings-isolated.mjs` (25/25, incluida liguilla con rol Preview); `node scripts/test-auth.mjs --two-factor` (11/11, PostgreSQL 15 desechable y Chrome real, 390/1280 claro/oscuro). Typecheck, lint, Prisma validate y control de migraciones aprobados. Los contenedores creados por estas ejecuciones fueron retirados; no se usaron las bases habituales ni Supabase.
+
+Hubo ejecuciones locales MFA incompletas por cortes de CDP y una sesión rechazada durante una ejecución prolongada. La ejecución completa posterior pasó sin cambiar los límites de TOTP, caducidad o autorización. Los resultados anteriores permanecen como evidencia histórica de sus SHA; el [CI del nuevo commit de integración](https://github.com/ChildishTitan90/gestor_ligas_deportivas/pull/76/checks) revalida MFA en PostgreSQL 15 y 17 y las regresiones generales. El PR registra el SHA y el resultado de esa ejecución.
+
 ## Revisión, aceptación y recomendación Jira
 
 | Ticket | Recomendación | Evidencia y pendiente / responsable |

@@ -18,6 +18,7 @@ read.push('regulation_articles', 'sanction_types', 'team_withdrawals', 'billing_
   'match_statuses', 'match_status_transitions', 'match_status_history', 'official_documents', 'publications', 'season_awards', 'season_breaks',
   'standing_versions', 'venue_loans', 'venues', 'venue_availability', 'venue_reservations', 'home_venue_assignments', 'governing_bodies', 'positions', 'appointments');
 read.push('disciplinary_rulings');
+read.push('brackets', 'bracket_matches');
 // En dependencias solo se consultan identidad/contexto para COUNT y joins.
 // No se necesitan importaciones, contenido de documentos ni resultados completos.
 const readColumns = {
@@ -35,9 +36,11 @@ const readColumns = {
   competition_rules: ['id', 'season_id', 'version_number', 'status', 'created_at', 'file_id', 'approved_by', 'approved_at'],
   // create() sin select devuelve también validated_by.
   competition_rule_parameters: ['id', 'competition_rule_id', 'parameter_key', 'parameter_value', 'requires_validation', 'validated_by'],
-  competition_stages: ['id', 'season_category_id', 'season_id'],
+  competition_stages: ['id', 'season_category_id', 'season_id', 'sort_order', 'format', 'competition_rule_id'],
+  brackets: ['id', 'stage_id', 'season_id', 'number', 'team_a_id', 'team_b_id', 'winner_id', 'next_bracket_id', 'next_slot'],
   imports: ['id', 'season_id'],
-  matchdays: ['id', 'season_id', 'number'], match_results: ['id', 'match_id', 'version', 'home_score', 'away_score', 'source', 'counts_in_standings', 'offending_team_id'], match_statuses: ['id', 'code', 'reserves_resources'],
+  matchdays: ['id', 'season_id', 'number', 'start_date', 'end_date'], match_results: ['id', 'match_id', 'version', 'home_score', 'away_score', 'source', 'counts_in_standings', 'offending_team_id'], match_statuses: ['id', 'code', 'reserves_resources'],
+  bracket_matches: ['id','bracket_id','match_id','leg_number'],
   match_status_transitions: ['id', 'from_status_id', 'to_status_id', 'role_id'],
   match_status_history: ['id', 'match_id', 'previous_status_id', 'new_status_id', 'user_id', 'reason', 'expected_version', 'created_at'],
   official_documents: ['id', 'season_id'], publications: ['id', 'season_id'],
@@ -47,6 +50,10 @@ const readColumns = {
 const insert = {
   mfa_factors: ['user_id', 'revision', 'failed_attempts'],
   mfa_recovery_codes: ['user_id', 'code_hash', 'created_at'],
+  competition_stages: ['season_id','season_category_id','competition_rule_id','name','sort_order','format'],
+  matchdays: ['season_id','number','start_date','end_date'],
+  bracket_matches: ['bracket_id','match_id','leg_number'],
+  brackets: ['stage_id','season_id','number','team_a_id','team_b_id','next_bracket_id','next_slot'],
   disciplinary_cases: ['id','season_id','reference_number','event_id','status','opened_by','created_at','description'],
   matches: ['season_id','group_id','matchday_id','number','home_team_id','away_team_id','venue_id','starts_at','ends_at','reserved_until','status_id','schedule_proposal_id'],
   team_byes: ['season_id','matchday_id','season_team_id'],
@@ -106,6 +113,7 @@ const insert = {
 const update = {
   mfa_factors: ['encrypted_secret', 'last_step', 'pending_secret', 'pending_id', 'pending_expires_at', 'pending_session_hash', 'revision', 'failed_attempts', 'blocked_until'],
   mfa_recovery_codes: ['consumed_at'],
+  brackets: ['winner_id','team_a_id','team_b_id'],
   password_recovery_budgets: ['window_start','hits'],
   matches: ['status_id', 'version', 'venue_id', 'starts_at', 'ends_at', 'reserved_until'],
   venue_loans: ['status', 'reviewed_by', 'reviewed_at', 'review_reason', 'approved_by', 'approved_at', 'owner_decision', 'owner_reviewed_by', 'owner_reviewed_at', 'owner_review_reason'],
@@ -160,7 +168,10 @@ lock.push('referee_presentations');
 // PDGLD-147: solamente captura privada; sin escritura en resultados, clasificación o estados.
 read.push('lineups','player_period_participations','match_report_syncs','event_types','standing_entries');
 readColumns.standing_entries = ['id','standing_version_id','season_team_id','points','rank','score_for'];
-readColumns.standing_versions.push('season_id','calculation_data');
+// Validación oficial: el servidor comprueba autorización y vigencia antes de actualizar.
+// El entorno Preview existente requiere volver a aplicar este plan con su cuenta administradora.
+readColumns.standing_versions.push('season_id','calculation_data','validated_by');
+update.standing_versions = ['status','validated_by'];
 readColumns.match_results.push('validated_by');
 insert.match_results = ['match_id','home_score','away_score','source','validated_by','offending_team_id','reason','counts_in_standings','validated_at','version'];
 insert.standing_versions = ['season_id','group_id','matchday_id','competition_rule_id','version_number','input_fingerprint','calculation_data'];
@@ -206,6 +217,9 @@ readColumns.competition_stages.push('format');
 // Aprobación del calendario existente: materializa partidos dentro de su transacción.
 insert.matches = ['season_id','group_id','matchday_id','number','home_team_id','away_team_id','venue_id','starts_at','ends_at','reserved_until','status_id','schedule_proposal_id'];
 export const runtimePrivileges = Object.freeze({ read, readColumns, insert, update, remove, lock });
+// Las llaves crean partidos vinculados a una fase; agregarlo después de los
+// planes de programación para que ninguna configuración posterior lo sustituya.
+insert.matches.push('stage_id');
 const literal = value => `'${value.replaceAll("'", "''")}'`;
 const array = values => `ARRAY[${values.map(literal).join(',')}]::text[]`;
 
