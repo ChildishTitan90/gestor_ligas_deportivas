@@ -1,0 +1,57 @@
+
+> gestor_ligas_deportivas@0.1.0 test:seed
+> node scripts/test-seed.mjs
+
+PostgreSQL 15 temporal listo; no se montaron volúmenes.
+Migraciones aplicadas y cliente Prisma generado en la base temporal.
+▶ seed en PostgreSQL temporal: atomicidad, identidad, dos ejecuciones, integridad y alcance
+  ✔ un fallo en el último INSERT revierte datos y auditoría de todas las tablas (20416.116375ms)
+  ✔ nombres iguales en otras ligas, temporadas y categorías conservan su contexto (8740.868917ms)
+  ✔ dos ejecuciones concurrentes conservan todos los UUID y no duplican auditoría (14916.305666ms)
+✔ seed en PostgreSQL temporal: atomicidad, identidad, dos ejecuciones, integridad y alcance (68231.303833ms)
+ℹ {"phase":"baseline","counts":{"roles":12,"sports":1,"leagues":1,"seasons":0,"categories":0,"competition_rules":0,"season_categories":0,"groups":0,"people":0,"users":0,"user_roles":0,"permissions":0,"role_permissions":0,"audit_logs":0}}
+ℹ {"phase":"primera ejecución CLI","counts":{"roles":12,"sports":1,"leagues":2,"seasons":1,"categories":1,"competition_rules":1,"season_categories":1,"groups":1,"people":1,"users":1,"user_roles":0,"permissions":0,"role_permissions":0,"audit_logs":1}}
+ℹ {"phase":"primera ejecución CLI","uuids":{"sport":"bf9a49f7-252a-4513-bfcd-c42b0b132550","league":"eb975897-fa43-4eee-8c91-b751c5cdae0a","season":"f11d2492-92a6-4284-a80c-6499e857c14c","category":"548c4a21-c212-4a2b-9caa-813f5f256787","rule":"5a488f85-9fd9-43a3-91b7-84d6834f3183","seasonCategory":"8c345b0e-ef22-4f70-8888-10c44122bca9","group":"f04ffd71-a208-456a-842c-16b218d3d7f2"}}
+ℹ {"phase":"segunda ejecución CLI","counts":{"roles":12,"sports":1,"leagues":2,"seasons":1,"categories":1,"competition_rules":1,"season_categories":1,"groups":1,"people":1,"users":1,"user_roles":0,"permissions":0,"role_permissions":0,"audit_logs":1}}
+ℹ {"phase":"segunda ejecución CLI","uuids":{"sport":"bf9a49f7-252a-4513-bfcd-c42b0b132550","league":"eb975897-fa43-4eee-8c91-b751c5cdae0a","season":"f11d2492-92a6-4284-a80c-6499e857c14c","category":"548c4a21-c212-4a2b-9caa-813f5f256787","rule":"5a488f85-9fd9-43a3-91b7-84d6834f3183","seasonCategory":"8c345b0e-ef22-4f70-8888-10c44122bca9","group":"f04ffd71-a208-456a-842c-16b218d3d7f2"}}
+▶ la CLI rechaza entorno inválido o remoto y omite secretos al fallar la conexión
+  ✔ variables vacías (964.586291ms)
+  ✔ URL inválida (1132.536208ms)
+  ✔ protocolo diferente de PostgreSQL (1288.48525ms)
+  ✔ destino Supabase (789.176375ms)
+  ✔ parámetro que sustituye el host (708.501792ms)
+  ✔ esquema ajeno al proyecto (802.032708ms)
+  ✔ lista de esquemas con entrada vacía (2144.153583ms)
+  ✔ DIRECT_URL inválida (905.8165ms)
+  ✔ DIRECT_URL remota (856.98425ms)
+  ✔ DIRECT_URL sustituye el host por parámetro (806.624417ms)
+  ✔ DATABASE_URL y DIRECT_URL apuntan a bases diferentes (1182.224125ms)
+  ✔ DATABASE_URL y DIRECT_URL usan puertos diferentes (1348.179167ms)
+  ✔ prisma db seed también redacta errores al cargar prisma.config.ts (3989.60425ms)
+  ✔ conexión local fallida redactada (1545.705833ms)
+✔ la CLI rechaza entorno inválido o remoto y omite secretos al fallar la conexión (18534.433042ms)
+ℹ tests 19
+ℹ suites 0
+ℹ pass 19
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 89100.314708
+✔ perfiles: guardas locales, contrato PDGLD-55 y selección explícita (4.124667ms)
+✔ el cargador consume INITIAL_PERMISSION_GRANTS aprobado, sin aliases ni concesiones añadidas (10.845125ms)
+▶ perfil demo con RF22 real: instalación atómica, Argon2id, aislamiento y revocaciones conservadas
+  ✔ un historial sin concesiones vigentes ni marcador impide reinstalar permisos retirados (158.333167ms)
+  ✔ fallo al provisionar la primera asignación revierte matriz, cuentas, contextos, marcadores y auditoría (5009.243ms)
+  ✔ dos instalaciones concurrentes crean un perfil, RF22 y las extensiones exactas autorizadas (5355.092167ms)
+  ✔ la repetición conserva contraseña, estado, vigencias y permisos/asignaciones retirados (709.720125ms)
+✔ perfil demo con RF22 real: instalación atómica, Argon2id, aislamiento y revocaciones conservadas (13647.374792ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 14879.704292
+Contenedor temporal de pruebas detenido.

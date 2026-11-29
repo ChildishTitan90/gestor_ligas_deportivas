@@ -79,7 +79,14 @@ export function SessionActivity() {
           // Solo abandonar una sesión que este monitor había visto autenticada.
           // Un espectador puede seguir en el portal si su sesión anterior vence.
           if (reportCapture) window.dispatchEvent(new Event("report-session-expired"));
-          else if (wasAuthenticated.current && !publicPage) window.location.replace("/login");
+          else {
+            // A confirmed MFA operation revokes this session before displaying its
+            // one-time receipt. Keep that in-memory delivery until acknowledgement.
+            // This is presentation only: every server/API authorization still fails.
+            const mfaReceipt = ["/account/security", "/two-factor"].includes(window.location.pathname) &&
+              !!document.querySelector('[data-mfa-revocation-receipt="true"]');
+            if (wasAuthenticated.current && !publicPage && !mfaReceipt) window.location.replace("/login");
+          }
           wasAuthenticated.current = false;
           return;
         }

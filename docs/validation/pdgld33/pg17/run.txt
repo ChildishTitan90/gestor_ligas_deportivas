@@ -1,0 +1,23 @@
+PDGLD-48: preparando PostgreSQL temporal y servidor local.
+Preview: reproducido 42501; provisión repetible recupera FOR SHARE conservando RLS.
+▶ TOTP: ingreso pendiente, recuperación del último código y revocación con acceso limitado
+  ✔ migración aditiva conserva usuarios y sesiones; legado ambiguo se detiene (2598.290959ms)
+  ✔ roles elegibles, vencido y ajeno; propiedad, CSRF y alta incompleta (3217.686875ms)
+  ✔ desafío absoluto, update manipulado, API/página directa y rechazo de reutilización (7211.163ms)
+  ✔ cambio y desactivación con prueba; revocación y regresión sin MFA (2083.846917ms)
+  ✔ recuperación abandonada y caducada conserva factor y consumo; auditoría mínima (1739.532041ms)
+  ✔ fallo de auditoría revierte activación, códigos y revocación (10021.915708ms)
+  ✔ actividad durante la espera del bloqueo no invalida una sesión vigente (730.751125ms)
+  ✔ cerrar otra sesión y activar MFA simultáneamente no invierte los bloqueos (505.2695ms)
+  ✔ acuse descartado no duplica emisión ni consumo; consulta conserva estado oficial (730.191542ms)
+  ✔ pantallas reales en Chrome 390/1280 claro/oscuro, alta y aviso de consumo (51397.775625ms)
+✔ TOTP: ingreso pendiente, recuperación del último código y revocación con acceso limitado (110795.231125ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 111905.191333
+

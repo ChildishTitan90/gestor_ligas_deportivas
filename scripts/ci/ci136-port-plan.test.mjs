@@ -31,10 +31,10 @@ function proof() {
       Driver: 'bridge', Scope: 'local', Containers: { [ids.container]: {} } },
   };
 }
-function guard(source, name, value) {
+function guard(source, name, value, testPort) {
   const start = source.indexOf(`function ${name}(`);
   const end = source.indexOf('\n}', start) + 2;
-  const context = { URL, process: { env: { DIRECT_URL: value } }, databaseName: 'gestor_ligas_ci', value };
+  const context = { URL, process: { env: { DIRECT_URL: value, AUTH_TEST_POSTGRES_PORT: testPort } }, databaseName: 'gestor_ligas_ci', value };
   return vm.runInNewContext(`${source.slice(start, end)}; ${name}(${name === 'ciUrl' ? 'value' : ''}).port`, context);
 }
 test('adaptación solo en memoria: 55433 exclusivo; validadores normales conservados', () => {
@@ -51,6 +51,12 @@ test('adaptación solo en memoria: 55433 exclusivo; validadores normales conserv
       `${url(55433)}&host=remote.invalid`, `${url(55433)}#fragment`,
       url(55433).replace('postgresql:', 'https:')])
       assert.throws(() => guard(adapted[key], name, bad));
+  }
+  for (const port of ['55415', '55417']) {
+    const value = `postgresql://synthetic:synthetic@127.0.0.1:${port}/gestor_ligas_ci`;
+    assert.equal(guard(sources.auth, 'localConnection', value, port), port);
+    assert.throws(() => guard(sources.auth, 'localConnection', value));
+    assert.throws(() => guard(adapted.auth, 'localConnection', value, port));
   }
   assert.throws(() => guard(adapted.seed, 'ciUrl', 'postgresql://127.0.0.1:55433/other'));
   assert.throws(() => ci136CopySources({ ...sources, seed: sources.seed + sources.seed }, proof()));

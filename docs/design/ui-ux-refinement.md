@@ -280,3 +280,11 @@ La evidencia automatizada usa Chrome con NextAuth y PostgreSQL desechable, backe
 Entrada desde Cargos a una configuración por temporada y evento, conservando shell, encabezado, tokens, SelectField y FormDialog. El texto distingue afiliación aprobada, inscripción y equipo/jornada programada de la modalidad semanal manual. Sin tarifas o plazos preseleccionados. Se revisan destinatarios colectivos, importe, vencimiento y jornadas antes de autorizar; el acuse confirma la configuración real y no un pago. La captura se conserva al cancelar revisión o ante rechazo; respuesta incierta bloquea cambios y reintenta el payload/UUID original. Listado/detalle identifican el origen automático y revisión de Tesorería. Evidencia real de la configuración se agrega al runner de tesorería, en ambos temas y anchos 390/1440; no acredita selección oficial de clasificados ni despliegue remoto.
 
 Las capturas generadas de PDGLD-77 se conservan localmente en `.artifacts/billing/` y como artefactos de CI; no se versionan en docs. Se mantienen los registros de validación y sus resultados JSON.
+
+## PDGLD-33 · Segundo factor (28/11/2026)
+
+Se conservan ManagementShell, ManagementPageHeader, SelectField, FormDialog, ThemeSelector y SignOutButton. La cuenta configura el factor en `/account/security`; el desafío y la recuperación se presentan fuera del shell operativo en `/two-factor`.
+
+La revisión con `ui-guardrails` y `web-design-guidelines` detectó y corrigió: aviso de abandono después de un acuse oficial, pérdida de la clave visible al consultar estado, ausencia de advertencia al consumir respaldo durante un cambio, y error/foco fuera del diálogo de desactivación. Los campos asocian su error con `aria-describedby` y `aria-invalid`. La confirmación destructiva valida los campos antes de abrirse.
+
+El runner real de MFA usa Chrome, NextAuth 4 y PostgreSQL desechable con rol Preview limitado. Recorre alta, confirmación, error y foco, entrega única de códigos, advertencia previa a recuperación, cancelación, autenticador anterior, desactivación, Escape y retorno de foco. Captura 390/1280 px y claro/oscuro con secretos y códigos ocultos antes de guardar imágenes. Los resultados y versiones probadas se registran en [la matriz](../validation/pdgld33-two-factor.md); estas comprobaciones no sustituyen la revisión y aceptación humanas.

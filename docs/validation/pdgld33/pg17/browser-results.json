@@ -1,0 +1,25 @@
+{
+  "engine": "Chrome",
+  "backend": "NextAuth4 + PostgreSQL + Preview limitado",
+  "widths": [
+    390,
+    1280
+  ],
+  "themes": [
+    "light",
+    "dark"
+  ],
+  "checks": [
+    "sin desborde",
+    "alta y confirmación reales",
+    "error y foco",
+    "códigos mostrados una vez",
+    "selector por teclado",
+    "aviso antes de consumo",
+    "recuperación y cancelación reales",
+    "TOTP anterior conservado",
+    "diálogo con Escape y retorno de foco",
+    "desactivación real y login sin MFA"
+  ],
+  "secrets": "ocultos antes de capturar"
+}

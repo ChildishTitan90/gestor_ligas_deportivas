@@ -31,7 +31,7 @@ test('PDGLD-118: altas y mantenimiento usan columnas explícitas, sin permisos a
     'password_hash', 'must_change_password', 'failed_login_attempts', 'locked_until', 'version',
     'username', 'email', 'is_active', 'maintenance_revision', 'email_verified_at', 'admin_reset_expires_at', 'admin_reset_consumed_at',
   ]);
-  assert.deepEqual(runtimePrivileges.update.sessions, ['revoked_at', 'last_activity_at', 'expires_at']);
+  assert.deepEqual(runtimePrivileges.update.sessions, ['revoked_at', 'last_activity_at', 'expires_at', 'mfa_state', 'mfa_expires_at']);
   assert.deepEqual(runtimePrivileges.insert.audit_logs, ['id','user_id','action','table_name','entity_id','previous_data','new_data','reason','occurred_at','correlation_id']);
   assert.equal(runtimePrivileges.update.audit_logs, undefined);
   assert.equal(runtimePrivileges.update.roles, undefined);
@@ -67,4 +67,20 @@ test('PDGLD-32: limpieza solo de cuotas, sin borrar recuperaciones ni cambiar su
   assert.ok(runtimePrivileges.remove.includes('password_recovery_budgets'));
   assert.equal(runtimePrivileges.remove.includes('password_resets'), false);
   assert.equal(runtimePrivileges.update.password_resets.includes('token_hash'), false);
+});
+
+test('PDGLD-33 y liguilla: Preview conserva ambos recorridos sin ampliar mutaciones de identidad', () => {
+  for (const table of ['mfa_factors', 'mfa_recovery_codes', 'competition_stages', 'brackets', 'bracket_matches']) {
+    assert.ok(runtimePrivileges.read.includes(table));
+    assert.ok(runtimePrivileges.insert[table].length > 0);
+    assert.equal(runtimePrivileges.remove.includes(table), false);
+  }
+  assert.deepEqual(runtimePrivileges.update.mfa_recovery_codes, ['consumed_at']);
+  assert.equal(runtimePrivileges.update.mfa_factors.includes('user_id'), false);
+  assert.ok(runtimePrivileges.update.mfa_factors.includes('pending_secret'));
+  assert.ok(runtimePrivileges.update.mfa_factors.includes('blocked_until'));
+  assert.deepEqual(runtimePrivileges.update.brackets, ['winner_id','team_a_id','team_b_id']);
+  assert.equal(runtimePrivileges.update.bracket_matches, undefined);
+  assert.equal(runtimePrivileges.update.competition_stages, undefined);
+  assert.equal(runtimePrivileges.update.matches.includes('stage_id'), false);
 });
