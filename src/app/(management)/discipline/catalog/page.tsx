@@ -29,6 +29,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
   return <section className="mx-auto max-w-6xl space-y-6">
     <ManagementPageHeader title={title} description={description} back={back}
       context={season ? [{ label: "Liga", value: season.leagues.name }, { label: "Temporada", value: season.name }] : []} />
+    <ActionLink href="/discipline/cases" variant="secondary">Consultar expedientes</ActionLink>
     {seasons.length > 0 && <form className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4 sm:flex-row sm:items-end" method="get">
       <div className="min-w-0 flex-1">
         <label htmlFor="catalog-season" className="mb-1 block text-sm font-medium">Temporada</label>

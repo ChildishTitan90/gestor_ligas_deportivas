@@ -1,7 +1,9 @@
+import { canAccessCaseEvidence } from "@/features/discipline/server/evidence-inbox";
 import "server-only";
 import { canReadAudit } from "@/features/audit/server/queries";
 import { canReadStandings } from "@/features/standings/server/queries";
 import { canReadCatalog } from "@/features/discipline/server/catalog";
+import { canReadCases } from "@/features/discipline/server/cases";
 
 import type { ManagementNavigationGroup } from "@/components/layout/management-navigation";
 import { canCreateAccounts } from "@/features/accounts/server/queries";
@@ -60,7 +62,7 @@ async function navigationCapabilities(checks: (() => Promise<boolean>)[]) {
 /** Presentación de rutas implementadas. Cada destino conserva su propia autorización. */
 export async function getManagementNavigation(): Promise<ManagementNavigationGroup[]> {
   const actor = await requireOperationalUser();
-  const [teams, capture, review, accounts, players, playerReview, seasons, leagues, participations, maintenance, accountMaintenance, matchEligibility, venues, recorder, governance, catalog, venueLoans, scheduling, standings] = await navigationCapabilities([
+  const [teams, capture, review, accounts, players, playerReview, seasons, leagues, participations, maintenance, accountMaintenance, matchEligibility, venues, recorder, governance, catalog, venueLoans, scheduling, standings, cases] = await navigationCapabilities([
     async () => (await getTeamEnrollmentCatalogs({ limit: 1 })).clubs.length > 0,
     canAccessAffiliationCapture,
     async () => (await getAffiliationReviewLeagueOptions()).length > 0,
@@ -80,6 +82,7 @@ export async function getManagementNavigation(): Promise<ManagementNavigationGro
     canAccessVenueLoans,
     canReadScheduleProposals,
     canReadStandings,
+    canReadCases,
   ]);
 
   const groups: ManagementNavigationGroup[] = [
@@ -118,7 +121,14 @@ export async function getManagementNavigation(): Promise<ManagementNavigationGro
   if (await allowed(canReadAudit)) administration.items.push({href:"/audit",label:"Bitácora de operaciones",icon:"review"});
   if (await getPrisma().$transaction(tx => mfaEligible(tx, actor.id))) administration.items.push({href:"/account/security",label:"Verificación en dos pasos",icon:"accounts"});
   if (administration.items.length) groups.push(administration);
-  if (catalog) groups.push({ label: "Disciplina", items: [{ href: "/discipline/catalog", label: "Catálogo disciplinario", icon: "review" }] });
+  const evidence = await allowed(canAccessCaseEvidence);
+  if (catalog || cases || evidence) {
+    const discipline: ManagementNavigationGroup = { label: "Disciplina", items: [] };
+    if (catalog) discipline.items.push({ href: "/discipline/catalog", label: "Catálogo disciplinario", icon: "review" });
+    if (cases) discipline.items.push({ href: "/discipline/cases", label: "Expedientes disciplinarios", icon: "review" });
+    if (evidence) discipline.items.push({ href: "/discipline/evidence", label: "Evidencias autorizadas", icon: "review" });
+    groups.push(discipline);
+  }
   if (await allowed(canReadCharges)) groups.push({ label: "Tesorería", items: [{ href: "/treasury/charges", label: "Cargos", icon: "overview" }] });
   return groups;
 }

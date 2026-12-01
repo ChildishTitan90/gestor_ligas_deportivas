@@ -574,6 +574,7 @@ export async function runReportAcceptance(f: Fixture) {
         {id:randomUUID(),typeCode:"CAUTION",teamId:teams[1],playerId:registrations[1],outgoingPlayerId:null,periodNumber:1,minute:6,description:"Amonestación sintética"},
         {id:randomUUID(),typeCode:"SENDING_OFF",teamId:teams[0],playerId:registrations[0],outgoingPlayerId:null,periodNumber:1,minute:20,description:"Incidente sintético de jugador ya sustituido"},
       );
+      confirmationDraft.events.push({id:randomUUID(),typeCode:"SERIOUS_INCIDENT",teamId:teams[0],playerId:null,outgoingPlayerId:null,periodNumber:1,minute:25,description:"PDGLD-161: incidente grave sintético para verificar expediente y reenvío"});
       confirmationDraft.signatures = {};
       for(let index=0;index<2;index++) {
         const signature = await uploadReportSignature(actors.capturista,{operationId:randomUUID(),matchId:match,teamId:teams[index],captainId:registrations[index===0?3:1],expectedMatchVersion:page.match.version,expectedReportVersion:3,draft:structuredClone(confirmationDraft),image:"data:image/png;base64,"+png.toString("base64")},storage);
