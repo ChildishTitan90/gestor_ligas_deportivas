@@ -1,0 +1,23 @@
+{
+  "date": "2026-12-02",
+  "branch": "feat/PDGLD-171-importacion-vista-previa",
+  "base_sha": "0c6e7ca80a6253eab6690d2c618e0680a3962386",
+  "status": "diseño aprobado por la usuaria el 02/12/2026; preparación de commit local para revisión; sin publicación ni solicitud al equipo",
+  "url": "http://127.0.0.1:3171/dev/imports",
+  "database_used": false,
+  "provider_used": false,
+  "business_operations": "simuladas, cero aplicaciones",
+  "source_sha256": {
+    "src/app/dev/imports/page.tsx": "1c8bc7037a0d8821be26656a0db522e012b04b8eb522c606ab6b182e349fbf26",
+    "src/features/auth/components/session-activity.tsx": "62d3c84a6a74708026aee24540d1c44de0dc059361a3186fc748622021b34be4",
+    "src/features/imports/components/import-workspace.tsx": "9c3f5b48c86ea833a6d251c86f8d2385d25cd598fdd0cfba91adc120c548f6df",
+    "src/features/imports/contract.ts": "c5247d4dbc00e4bed18b5fbf8d247c4ff020b426d0d93fa5b42525e892d94f54",
+    "src/features/imports/file-reader.ts": "337f929dce753c24f1077a0b9988e3709a7d493b7c45c32b9ef1f2acf87a0ce2",
+    "src/features/imports/preview.test.ts": "0e6167d2f77ca960ccaf690f8c80fd11d09f5a53d6ab448f941cb842b5f4b3dd",
+    "src/features/imports/preview.ts": "c6da38dfc9b61d2e3fcfc8d5b63082d39d12a3555ee41be8eda3bb0eb045bb1a",
+    "src/features/imports/schemas.ts": "d503b20f8b8be1b5997df7aa7744ea60298651e19a2aee2597ab3a558007467e",
+    "src/lib/development-preview.ts": "03bf08f2fa9d75b38849606a3ad820bc52652b245a2cddde32ff8e50fd00ddab",
+    "tests/e2e/import-preview.test.mjs": "c2d00b92780778b36fe7d4f0b4671836ba202763daf0f627ba01069f6913f457"
+  },
+  "design_approved": "2026-12-02"
+}

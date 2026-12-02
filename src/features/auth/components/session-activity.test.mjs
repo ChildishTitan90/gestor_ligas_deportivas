@@ -3,7 +3,7 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
-import { isTeamRegistrationPreview, TEAM_REGISTRATION_PREVIEW_PATH } from '../../../lib/development-preview.ts';
+import { isTeamRegistrationPreview, TEAM_REGISTRATION_PREVIEW_PATH, isImportDesignPreview, IMPORT_DESIGN_PREVIEW_PATH } from '../../../lib/development-preview.ts';
 
 // Ejecuta el efecto del componente real con hooks/eventos/red/reloj simulados.
 // No monta React DOM ni abre navegador, conexiones o sesiones reales.
@@ -55,7 +55,7 @@ function harness(environment = 'development') {
       if (name === 'react') return react;
       if (name === 'react/jsx-runtime') return { jsx: () => null };
       if (name === 'next/navigation') return { usePathname: () => pathname, useRouter: () => router };
-      if (name === '@/lib/development-preview') return { isTeamRegistrationPreview };
+      if (name === '@/lib/development-preview') return { isTeamRegistrationPreview, isImportDesignPreview };
       if (name === '@/features/match-reports/offline/store.client') return { observeLocalAccount: async () => undefined };
       throw new Error(`Unexpected import: ${name}`);
     },
@@ -189,4 +189,12 @@ test('MFA conserva solo el acuse de entrega única tras revocación; las demás 
     const h = harness();h.render(path);await flush();if(receipt)h.showMfaReceipt();h.revokeSession();h.window.emit('focus');await flush();
     assert.deepEqual(h.redirects, ['/login']);h.unmount();
   }
+});
+
+test('PDGLD-171: solo la vista local exacta evita actividad; producción y otras rutas conservan sesión', async () => {
+  assert.equal(isImportDesignPreview(IMPORT_DESIGN_PREVIEW_PATH, 'development'), true);
+  for(const env of ['production','test',undefined]) assert.equal(isImportDesignPreview(IMPORT_DESIGN_PREVIEW_PATH,env),false);
+  for(const path of ['/imports','/dev/imports/','/dev/imports/other',null]) assert.equal(isImportDesignPreview(path,'development'),false);
+  for(const env of ['production','test']){const prod=harness(env);prod.render(IMPORT_DESIGN_PREVIEW_PATH);await flush();assert.equal(prod.calls.length,1);prod.unmount();}
+  const h=harness();h.render(IMPORT_DESIGN_PREVIEW_PATH);await flush();assert.equal(h.calls.length,0);h.render('/access');await flush();assert.equal(h.calls.length,1);h.unmount();
 });

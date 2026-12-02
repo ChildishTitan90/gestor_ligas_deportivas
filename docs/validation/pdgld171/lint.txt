@@ -1,0 +1,3 @@
+
+> gestor_ligas_deportivas@0.1.0 lint
+> eslint
