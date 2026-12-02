@@ -288,3 +288,39 @@ Se conservan ManagementShell, ManagementPageHeader, SelectField, FormDialog, The
 La revisión con `ui-guardrails` y `web-design-guidelines` detectó y corrigió: aviso de abandono después de un acuse oficial, pérdida de la clave visible al consultar estado, ausencia de advertencia al consumir respaldo durante un cambio, y error/foco fuera del diálogo de desactivación. Los campos asocian su error con `aria-describedby` y `aria-invalid`. La confirmación destructiva valida los campos antes de abrirse.
 
 El runner real de MFA usa Chrome, NextAuth 4 y PostgreSQL desechable con rol Preview limitado. Recorre alta, confirmación, error y foco, entrega única de códigos, advertencia previa a recuperación, cancelación, autenticador anterior, desactivación, Escape y retorno de foco. Captura 390/1280 px y claro/oscuro con secretos y códigos ocultos antes de guardar imágenes. Los resultados y versiones probadas se registran en [la matriz](../validation/pdgld33-two-factor.md); estas comprobaciones no sustituyen la revisión y aceptación humanas.
+
+### Permisos del expediente · PDGLD-159 · 28/11/2026
+
+Se conserva la demostración local, su entrada desde el catálogo, el encabezado y los tokens. El acceso de servidor ahora exige lectura de disciplina de Comisión o Superadmin, sin heredar administración del catálogo. La pantalla explica privacidad y decisiones pendientes; descargar evidencia y emitir decisiones permanece deshabilitado. «Volver a comprobar permisos» consulta el servidor, distingue carga/error/denegación y retira el ensayo temporal al perder acceso. Un fallo de transporte conserva la captura sintética sin habilitar operaciones oficiales.
+
+Cuatro pruebas de servicio/acción pasaron con autenticación y base simuladas. La prueba de navegador quedó sin validar: falló en el entorno restringido, se interrumpió y no se autorizó el reintento externo con Chrome. Quedan pendientes la inspección visual en ambos temas, móvil/escritorio y teclado; no hay evidencia de aceptación con backend/base reales. Ver el contrato `docs/architecture/PDGLD-159-contrato-expediente.md` para límites y comandos.
+
+### Descarga de anexos disciplinarios · 29/11/2026
+
+Botones por anexo con bloqueo durante descarga, mensaje de pérdida de acceso y confirmación de entrega al navegador. Reutiliza tokens y `primary-action`; no modifica estilos compartidos. La vista restringida entrega solo anexos autorizados, sin propuesta ni historial. TypeScript y pruebas de servidor aprobados; recorrido visual pendiente por instrucción del usuario. Supabase aún no tiene el bucket específico (404).
+
+### Revisión sintética de PDGLD-159 · 29/11/2026
+
+Dos pruebas de Chrome aprobadas para demostración y descargas, estados disponible/vacío/error/denegado, 1440/390 px, claro/oscuro, Tab/Enter y foco. Revisión directa de tres capturas detectó botón de descarga sin espaciado: corregido con clases compartidas. La repetición posterior no fue autorizada; las capturas aprobadas son anteriores al ajuste. Ver `docs/validation/PDGLD-159-vistas.md` para alcance, archivos y pendiente. No acredita servidor ni almacenamiento reales.
+
+### PDGLD-160: modificación justificada · 29/11/2026
+
+La Comisión puede seleccionar modificar cantidad cuando el reglamento del artículo lo permite. El formulario conserva artículo/tipo/sujeto, informa original y límites, exige motivo y muestra acuse e historial. Las excepciones siguen bloqueadas. Se reutilizan controles, tokens y aviso de cambios sin guardar. Pendientes todas las pruebas y revisión visual de este cambio por instrucción expresa del usuario; no presentar las pruebas anteriores como validación de esta funcionalidad.
+
+### Referencias de multa/baja · PDGLD-160
+
+Formulario diferencia registrar resolución/referencia de aplicar una suspensión. Historial y acuse muestran referencia con aviso de que no acredita cargo, pago o baja ejecutada. Sin revisión visual ni pruebas de este cambio por instrucción de Sergio.
+
+### Acceso por perfil PDGLD-160 · 29/11/2026
+
+Nueva bandeja Evidencias autorizadas para Presidencia/Secretaría/Comisión en su liga y delegados en su club, con búsqueda/paginación y estados diferenciados. La vista de anexos no incluye deliberaciones ni resolución. Se conserva entrada completa de expedientes para permisos existentes, sin conceder autoridad resolutiva por navegación. Reutiliza ManagementPageHeader, ActionLink y tokens; retorno a evidencias/panel. Todas las comprobaciones de esta entrega quedan diferidas por instrucción expresa del usuario; no se consideran cubiertas por pruebas anteriores.
+
+
+### Disciplina: consulta y resolución (2026-11-30)
+
+- Consulta de detalle de artículos, incluidos los aprobados, sin habilitar su edición.
+- Indicación y enlace a la aprobación del reglamento en Temporadas; conserva las restricciones de estado y permisos.
+- Ayuda de búsqueda por folio y estados vacíos que distinguen ausencia de anexos de una búsqueda sin coincidencias.
+- Historial con fechas del centro de México y nombres de sanciones en español. Una resolución existente ya no se presenta como propuesta pendiente.
+- Botones de consulta con superficie y texto semánticos; cierre del detalle identificado.
+- No se modificaron datos de demostración ni se verificó almacenamiento remoto. La revisión visual de estos cambios queda pendiente.

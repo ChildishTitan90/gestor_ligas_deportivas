@@ -86,7 +86,19 @@ export async function verifyStandingConfirmation(f: { db: Client; actors: Record
   assert.equal(after[0].history,before[0].history+1);
   assert.equal(after[0].versions,before[0].versions+2,'one version per affected existing cut');
   assert.equal(after[0].receipts,before[0].receipts+1);
-  assert.equal(after[0].cases,before[0].cases+1);
+  assert.equal(after[0].cases,before[0].cases+2);
+  const serious = command.draft.events.find(event=>event.typeCode==='SERIOUS_INCIDENT');
+  assert.ok(serious, 'fixture incluye incidente grave');
+  const incidentCases = await q(`SELECT dc.id,dc.reference_number,dc.event_id,dc.season_id,dc.opened_by,dc.description,r.id AS report_id,r.status AS report_status
+    FROM sports_management.disciplinary_cases dc JOIN sports_management.match_events e ON e.id=dc.event_id
+    JOIN sports_management.match_reports r ON r.id=e.match_report_id
+    WHERE e.id=$1 AND r.match_id=$2`,[serious.id,command.matchId]);
+  assert.equal(incidentCases.length,1,'tres confirmaciones concurrentes y reenvío generan un solo expediente del incidente');
+  assert.equal(incidentCases[0].reference_number,`CEDULA-${serious.id}`);
+  assert.equal(incidentCases[0].season_id,season);
+  assert.equal(incidentCases[0].opened_by,actors.capturista);
+  assert.equal(incidentCases[0].report_status,'CONFIRMED');
+  assert.equal(incidentCases[0].description,`Incidente grave: ${serious.description}`);
   const current = await calculateForActor(actors.lector,input);
   assert.equal(current.reused,true,'readback calculation reuses exactly the confirmation fingerprint');
   const home = current.data.rows.find(r=>r.teamId===teams[0])!, away=current.data.rows.find(r=>r.teamId===teams[1])!;
@@ -102,5 +114,6 @@ export async function verifyStandingConfirmation(f: { db: Client; actors: Record
   await assert.rejects(writer(actors.capturista,{...command,draft:{...command.draft,remarks:'otra intención'}}),/OPERATION_KEY_REUSED/);
   await assert.rejects(writer(actors.capturista,{...command,operationId:randomUUID()}),/MATCH_STATE_BLOCKED/);
   assert.deepEqual(await snapshot(),after,'replay and rejected corrections do not duplicate statistics or any effects');
+  console.log('PDGLD-161: incidente grave confirmado crea un expediente trazable; concurrencia/reenvío no duplican y el fallo revierte todo.');
   console.log('PDGLD-152/85: cierre oficial, clasificación, concurrencia, reenvío y rollback comprobados con Preview.');
 }

@@ -96,6 +96,8 @@ jobs:
           CHROME_BIN: /usr/bin/google-chrome
       - name: Clasificación sintética en PostgreSQL 15 y 17
         run: npm run test:standings-integration && npm run test:standings-integration -- --postgres=17
+      - name: Expedientes, resoluciones, permisos y rollback en PostgreSQL
+        run: node --test scripts/ci/delegate-preview-privileges.test.mjs
       - name: Clasificación interna con el rol limitado de Preview en Chrome (PDGLD-151)
         timeout-minutes: 5
         run: npm run test:standings-workspace
@@ -111,7 +113,7 @@ jobs:
   database:
     name: Migraciones PostgreSQL ${{ matrix.postgres }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -209,6 +211,10 @@ jobs:
         run: npm run test:audit:integration
         env:
           CHROME_BIN: /usr/bin/google-chrome
+      - name: Probar expedientes con RLS en PostgreSQL ${{ matrix.postgres }}
+        run: npm run test:disciplinary-cases-db -- ${{ matrix.postgres }}
+        env:
+          DISCIPLINE_CI_SERVICE: "1"
 
   refereeing:
     name: Arbitraje real PostgreSQL ${{ matrix.postgres }}

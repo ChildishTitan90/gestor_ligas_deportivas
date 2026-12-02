@@ -21,6 +21,8 @@ function CatalogArticles({ articles, onEdit, disabled }: {
   disabled: boolean;
 }) {
   const [search, setSearch] = useState("");
+  const [viewing, setViewing] = useState<CatalogArticle | null>(null);
+  const viewed = viewing && articleSchema.safeParse({ number: viewing.number, description: viewing.description, configuration: viewing.parameters });
   const term = normalize(search);
   const visible = articles.filter(row => normalize(`${row.number} ${row.description}`).includes(term));
   return <section aria-labelledby="catalog-articles" className="space-y-4">
@@ -49,12 +51,17 @@ function CatalogArticles({ articles, onEdit, disabled }: {
                 {row.referenced ? "Usado en un registro histórico" : "Sin referencias registradas"}
               </p>
             </div>
-            {onEdit && !row.referenced && <button type="button" className="min-h-11 self-start rounded-xl border border-border px-4 text-sm font-semibold disabled:opacity-50"
-              aria-label={`Editar artículo ${row.number}`} disabled={disabled} onClick={() => onEdit(row)}>Editar</button>}
+            <div className="flex shrink-0 flex-wrap gap-2"><button type="button" className="min-h-12 rounded-xl border border-border bg-surface px-4 font-semibold text-primary" onClick={() => setViewing(row)}>Ver detalle</button>
+            {onEdit && !row.referenced && <button type="button" className="min-h-11 self-start rounded-xl border border-border bg-surface px-4 text-sm font-semibold text-primary disabled:opacity-50"
+              aria-label={`Editar artículo ${row.number}`} disabled={disabled} onClick={() => onEdit(row)}>Editar</button>}</div>
           </li>;
         })}
       </ul>}
     </>}
+    <FormDialog open={!!viewing} title={`Artículo ${viewing?.number ?? ""}`} description="Consulta de esta versión. Los artículos aprobados se conservan sin cambios." dismissLabel="Cerrar detalle" onClose={() => setViewing(null)}>
+      <div className="space-y-4"><p>{viewing?.description}</p><p>Revisión {viewing?.revision}</p>
+      {viewed?.success ? <><p className="font-semibold">{consequences[viewed.data.configuration.consequence.type]} · {consequenceLabel(viewed.data.configuration.consequence)}</p><p>Se aplica a: {viewed.data.configuration.target === "TEAM" ? "Equipo" : "Jugador"}</p><h3 className="font-semibold">Fuente del artículo</h3><p>{viewed.data.configuration.source.document}</p><p>Temporada: {viewed.data.configuration.source.season}</p><p>Referencia: {viewed.data.configuration.source.reference}</p><p>{viewed.data.configuration.source.confirmed ? "Fuente revisada" : "Fuente pendiente de revisión"}</p></> : <p>Artículo de formato anterior. Solicita revisión del catálogo.</p>}</div>
+    </FormDialog>
   </section>;
 }
 
@@ -118,7 +125,7 @@ export function CatalogWorkspace({ workspace }: { workspace: Workspace }) {
         <form method="get" className="flex flex-col gap-3 sm:flex-row sm:items-end">
           <input type="hidden" name="season" value={workspace.season?.id} />
           <div className="min-w-0 flex-1">
-            <label htmlFor="catalog-rule" className="mb-1 block text-sm font-medium">Versión de convocatoria</label>
+            <label htmlFor="catalog-rule" className="mb-1 block text-sm font-medium">Versión del reglamento</label>
             <SelectField key={rule.id} id="catalog-rule" name="rule" defaultValue={rule.id}
               options={workspace.rules.map(r => ({ value: r.id, label: `Versión ${r.version_number} · ${ruleStatus[r.status] ?? r.status}` }))} />
           </div>
@@ -128,8 +135,9 @@ export function CatalogWorkspace({ workspace }: { workspace: Workspace }) {
         {(draft || approved) && <ProcessSteps label="Etapas de la convocatoria" steps={versionSteps}
           current={approved ? 1 : 0} completedSteps={[approved, approved]} />}
         <p className="text-sm text-muted">{draft
-          ? "Los artículos se guardan en borrador. La aprobación se realiza en la configuración de la temporada."
+          ? "Los artículos se guardan en borrador. La autoridad con permiso de aprobación revisa el reglamento completo en Temporadas. El botón «Aprobar reglamento» aparece cuando la temporada está planificada y la versión está en borrador."
           : "Consulta los artículos de esta versión. Cada categoría usa el reglamento que tiene asociado."}</p>
+        {draft && workspace.season && <a className="inline-flex min-h-12 items-center rounded-xl border border-border px-5 font-semibold" href={`/competitions/seasons/${workspace.season.id}`}>Ir a la temporada para revisar la aprobación</a>}
         {workspace.canEdit && <div className="flex flex-wrap gap-3">
           {canEditArticles && <button className="primary-action min-h-12 rounded-xl px-5 font-semibold disabled:opacity-50"
             disabled={sending || !!pending} onClick={() => begin()}>Agregar artículo</button>}

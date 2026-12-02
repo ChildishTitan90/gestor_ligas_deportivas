@@ -16,6 +16,9 @@
     "fsevents": false
   },
   "scripts": {
+    "test:disciplinary-cases-db": "node scripts/test-discipline-isolated.mjs",
+    "test:disciplinary-case-access": "node --test tests/integration/disciplinary-case-access.test.mjs",
+    "test:disciplinary-case-ui": "node --test tests/e2e/disciplinary-case-preview.test.mjs tests/e2e/disciplinary-evidence-ui.test.mjs",
     "test:billing-ui": "node --import tsx --test tests/e2e/billing-presentation.test.mjs",
     "test:billing": "node scripts/test-billing-isolated.mjs",
     "test:match-transitions": "node --import tsx --test src/features/matches/transition-rules.test.ts src/features/matches/transition-presentation.test.ts",
