@@ -17,12 +17,13 @@ read.push('regulation_articles', 'sanction_types', 'team_withdrawals', 'billing_
   'competition_stages', 'imports', 'matchdays', 'match_results',
   'match_statuses', 'match_status_transitions', 'match_status_history', 'official_documents', 'publications', 'season_awards', 'season_breaks',
   'standing_versions', 'venue_loans', 'venues', 'venue_availability', 'venue_reservations', 'home_venue_assignments', 'governing_bodies', 'positions', 'appointments');
-read.push('disciplinary_rulings');
+read.push('disciplinary_rulings', 'case_evidence');
 read.push('brackets', 'bracket_matches');
 // En dependencias solo se consultan identidad/contexto para COUNT y joins.
 // No se necesitan importaciones, contenido de documentos ni resultados completos.
 const readColumns = {
-  disciplinary_rulings: ['id', 'case_id'],
+  disciplinary_rulings: ['id','case_id','version_number','decision','reason','issued_at','decided_by','replaces_ruling_id'],
+  case_evidence: ['id','case_id','file_id'],
   team_withdrawals: ['id', 'article_id', 'season_team_id'],
   guardian_consents:['registration_id','guardian_person_id'],
   season_person_identity_snapshots:['season_id','person_id','first_name','paternal_surname','maternal_surname','identity_version','season_version','captured_at','source'],
@@ -30,7 +31,7 @@ const readColumns = {
   appointments: ['id', 'position_id', 'person_id', 'starts_at', 'ends_at', 'request_id', 'request_hash'],
   venue_reservations: ['venue_id', 'match_id', 'time_range'],
   password_resets: ['id','user_id','token_hash','created_at','expires_at','used_at'],
-  sanctions:['id','article_id','ruling_id','registration_id','season_team_id','blocks_participation','starts_at','ends_at'],
+  sanctions:['id','article_id','ruling_id','registration_id','season_team_id','blocks_participation','starts_at','ends_at','quantity','amount','sanction_type_id'],
   billing_plans: ['id', 'season_id'], club_team_changes: ['id', 'season_id'],
   // update() de aprobación devuelve todos los escalares, incluido file_id.
   competition_rules: ['id', 'season_id', 'version_number', 'status', 'created_at', 'file_id', 'approved_by', 'approved_at'],
@@ -220,6 +221,12 @@ export const runtimePrivileges = Object.freeze({ read, readColumns, insert, upda
 // Las llaves crean partidos vinculados a una fase; agregarlo después de los
 // planes de programación para que ninguna configuración posterior lo sustituya.
 insert.matches.push('stage_id');
+// Resoluciones: solo las columnas que escribe el servicio. La autorización por
+// persona, liga y separación de funciones permanece en el servidor.
+insert.disciplinary_rulings = ['id','case_id','version_number','replaces_ruling_id','decided_by','issued_at','decision','reason'];
+insert.sanctions = ['ruling_id','article_id','sanction_type_id','registration_id','season_team_id','starts_at','ends_at','quantity','amount','blocks_participation'];
+update.disciplinary_cases = ['status'];
+lock.push('disciplinary_rulings');
 const literal = value => `'${value.replaceAll("'", "''")}'`;
 const array = values => `ARRAY[${values.map(literal).join(',')}]::text[]`;
 
@@ -346,6 +353,7 @@ BEGIN
     THEN RAISE EXCEPTION 'Otra política permite modificar una tabla de solo bloqueo: %',spec.name; END IF;
   END LOOP;
   GRANT EXECUTE ON FUNCTION sports_management.get_entity_season(text,uuid),sports_management.get_role_code(uuid),sports_management.player_participation_now() TO gestor_ligas_preview;
+  GRANT EXECUTE ON FUNCTION sports_management.get_sanction_type_code(uuid) TO gestor_ligas_preview;
   GRANT EXECUTE ON FUNCTION sports_management.maintenance_has_references(text,uuid) TO gestor_ligas_preview;
   GRANT EXECUTE ON FUNCTION sports_management.referee_assignment_blockers(uuid,uuid,uuid),sports_management.referee_assignment_effective(uuid),sports_management.closed_identity_reader_block(uuid),sports_management.get_match_status_code(uuid) TO gestor_ligas_preview;
   IF has_table_privilege(runtime_oid,'public._prisma_migrations','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')

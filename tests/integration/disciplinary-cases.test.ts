@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { createHash, randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { getPrisma } from '../../src/server/db/prisma';
+import { PREVIEW_MARKER, provisionPreviewRuntime } from '../../scripts/preview/runtime-plan.mjs';
 import { listCasesForActor, readCaseForActor, decideCaseForActor, readCaseReceiptForActor, readCaseReferralForActor } from '../../src/features/discipline/server/cases';
 
 test('expedientes y resoluciones contra PostgreSQL desechable', async t => {
@@ -65,6 +66,28 @@ test('expedientes y resoluciones contra PostgreSQL desechable', async t => {
       cases.push(await id("INSERT INTO sports_management.disciplinary_cases(season_id,reference_number,event_id,opened_by,description) VALUES($1,$2,$3,$4,'Incidencia sintética') RETURNING id",[season,`CEDULA-${event}`,event,capturer]));
     }
     const foreignCase=await id("INSERT INTO sports_management.disciplinary_cases(season_id,reference_number,opened_by,description) VALUES($1,'PRIVADO-OTRA-LIGA',$2,'No revelar') RETURNING id",[otherSeason,outsider]);
+    await t.test('Preview restringido con RLS: detalle, decisión y evidencias', async () => {
+      await q("COMMENT ON DATABASE " + '"' + new URL(process.env.DATABASE_URL!).pathname.slice(1) + '"' + " IS '" + PREVIEW_MARKER + "'");
+      await q("DO $$ DECLARE t record; BEGIN FOR t IN SELECT tablename FROM pg_tables WHERE schemaname='sports_management' LOOP EXECUTE format('ALTER TABLE sports_management.%I ENABLE ROW LEVEL SECURITY',t.tablename); END LOOP; END $$");
+      await provisionPreviewRuntime(db);
+      const file = await id("INSERT INTO sports_management.files(storage_key,original_name,mime_type,size_bytes,uploaded_by) VALUES('disciplinary-evidence/prueba','evidencia.pdf','application/pdf',4,$1) RETURNING id",[board]);
+      const evidence = await id('INSERT INTO sports_management.case_evidence(case_id,file_id) VALUES($1,$2) RETURNING id',[cases[0],file]);
+      await q('BEGIN');
+      try {
+        await q('SET LOCAL ROLE gestor_ligas_preview');
+        await q('SELECT set_config($1,$2,true),set_config($3,$4,true)',['app.user_id',board,'app.reason','Prueba Preview RLS']);
+        await q('SELECT id,case_id,file_id FROM sports_management.case_evidence WHERE id=$1',[evidence]);
+        await q('SELECT id,case_id,version_number,decision,reason,issued_at,decided_by FROM sports_management.disciplinary_rulings WHERE case_id=$1',[cases[0]]);
+        await q('SELECT id,ruling_id,article_id,quantity,amount,sanction_type_id FROM sports_management.sanctions WHERE ruling_id=$1',[randomUUID()]);
+        await q('SELECT id FROM sports_management.disciplinary_cases WHERE id=$1 FOR UPDATE',[cases[0]]);
+        const ruling = await id("INSERT INTO sports_management.disciplinary_rulings(id,case_id,version_number,decided_by,issued_at,decision,reason) VALUES($1,$2,1,$3,now(),'PROPOSAL_VALIDATED','Prueba de permisos') RETURNING id",[randomUUID(),cases[0],board]);
+        await q("INSERT INTO sports_management.sanctions(ruling_id,article_id,sanction_type_id,season_team_id,starts_at,quantity,blocks_participation) VALUES($1,$2,(SELECT id FROM sports_management.sanction_types WHERE code='MATCHES'),$3,now(),2,true)",[ruling,article,teams[0]]);
+        const fine = await q("INSERT INTO sports_management.sanctions(ruling_id,article_id,sanction_type_id,season_team_id,starts_at,amount,blocks_participation) VALUES($1,$2,(SELECT id FROM sports_management.sanction_types WHERE code='FINE'),$3,now(),123.45,false) RETURNING amount",[ruling,article,teams[0]]);
+        assert.equal(String(fine[0].amount),'123.45');
+        await q("UPDATE sports_management.disciplinary_cases SET status='RESOLVED' WHERE id=$1",[cases[0]]);
+        await assert.rejects(q('DELETE FROM sports_management.case_evidence WHERE id=$1',[evidence]),/permission denied|policy/i);
+      } finally { await q('ROLLBACK'); }
+    });
     await t.test('descarga privada: PostgreSQL real, integridad, alcance y acuse', async () => {
       const bytes = new Uint8Array([37,80,68,70]);
       const sha = createHash('sha256').update(bytes).digest('hex');

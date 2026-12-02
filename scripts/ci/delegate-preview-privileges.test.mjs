@@ -2,6 +2,17 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { runtimePrivileges } from '../preview/runtime-plan.mjs';
 
+test('PDGLD-27: resolución y anexos usan permisos mínimos del backend Preview', () => {
+  assert.deepEqual(runtimePrivileges.readColumns.case_evidence, ['id','case_id','file_id']);
+  assert.ok(runtimePrivileges.readColumns.disciplinary_rulings.includes('reason'));
+  assert.ok(runtimePrivileges.readColumns.sanctions.includes('quantity'));
+  assert.deepEqual(runtimePrivileges.insert.disciplinary_rulings,
+    ['id','case_id','version_number','replaces_ruling_id','decided_by','issued_at','decision','reason']);
+  assert.deepEqual(runtimePrivileges.update.disciplinary_cases, ['status']);
+  assert.equal(runtimePrivileges.remove.includes('case_evidence'), false);
+  assert.equal(runtimePrivileges.remove.includes('disciplinary_rulings'), false);
+});
+
 test('PDGLD-77: mandatos solo de lectura/alta y origen de cargos inmutable; sin pagos', () => {
   assert.ok(runtimePrivileges.read.includes('billing_automation_policies'));
   assert.ok(runtimePrivileges.insert.billing_automation_policies.includes('request_hash'));
