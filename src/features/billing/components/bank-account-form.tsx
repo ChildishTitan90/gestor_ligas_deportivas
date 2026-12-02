@@ -1,0 +1,27 @@
+"use client";
+import { useRef,useState,type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { FormDialog } from "@/components/ui/form-dialog";
+import { bankAccountSchema,type BankDto } from "../submission-schemas";
+import { paymentMessages } from "../payment-schemas";
+import { focusFormControl } from "@/components/ui/focus-form-control";
+const accountFields = [
+  { key: "bank", label: "Banco", placeholder: "Ej. Banco de pruebas…" },
+  { key: "beneficiary", label: "Beneficiario", placeholder: "Ej. Liga Municipal de Morelia…" },
+  { key: "clabe", label: "CLABE (18 dígitos)", placeholder: "Ej. 000000000000000000…" },
+  { key: "reason", label: "Motivo del cambio", placeholder: "Ej. Alta de la cuenta receptora de la temporada…" },
+] as const;
+export function BankAccountForm({league}:{league:{id:string;name:string;account:BankDto|null}}){
+  const router=useRouter(),form=useRef<HTMLFormElement>(null),busy=useRef(false),[open,setOpen]=useState(false),[pending,setPending]=useState(false),[uncertain,setUncertain]=useState(false),[message,setMessage]=useState(""),[invalid,setInvalid]=useState(""),[dirty,setDirty]=useState(false),[confirmed,setConfirmed]=useState(false);
+  const [fields,setFields]=useState({bank:league.account?.bank??"",beneficiary:league.account?.beneficiary??"",clabe:league.account?.clabe??"",reason:""});
+  const input="mt-1 min-h-12 w-full rounded-xl border border-border bg-surface px-3 py-2 text-primary aria-invalid:border-danger";
+  async function submit(e:FormEvent){e.preventDefault();if(busy.current||uncertain)return;const parsed=bankAccountSchema.safeParse({leagueId:league.id,revision:league.account?.revision??0,...fields});if(!parsed.success){const issue=parsed.error.issues[0],field=String(issue.path.at(-1));setInvalid(field);setMessage(issue.message);focusFormControl(form.current,field);return;}busy.current=true;setPending(true);setMessage("");try{const response=await(await fetch("/api/billing/bank-account",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(parsed.data)})).json();if(response.status==="CONFIRMED"){setDirty(false);setConfirmed(true);router.refresh();}else{setMessage(paymentMessages[response.code]??"No se confirmó el cambio. Conserva los datos y consulta la cuenta publicada.");setUncertain(true);router.refresh();}}catch{setUncertain(true);setMessage("No se recibió el acuse. Consulta la cuenta publicada antes de intentar otro cambio.");router.refresh();}finally{busy.current=false;setPending(false);}}
+  return <section className="rounded-2xl border border-border bg-surface p-5 text-primary"><h2 className="text-lg font-semibold">{league.name}</h2>{league.account?<div className="mt-3 space-y-1 text-sm"><p>{league.account.bank} · {league.account.beneficiary}</p><p className="wrap-anywhere tabular-nums">CLABE: {league.account.clabe}</p><p className="text-muted">Revisión {league.account.revision}</p></div>:<p className="mt-2 text-sm text-muted">Sin cuenta publicada. No se muestran datos bancarios inventados al delegado.</p>}
+    <button type="button" className="mt-4 min-h-12 rounded-xl border border-border px-4 text-sm font-semibold" onClick={()=>{if(confirmed){setFields({bank:league.account?.bank??"",beneficiary:league.account?.beneficiary??"",clabe:league.account?.clabe??"",reason:""});setConfirmed(false);}setOpen(true);}}>Configurar cuenta receptora</button>
+    <FormDialog open={open} title="Cuenta receptora de transferencias" description="Los delegados autorizados verán estos datos al informar una transferencia. Verifica que correspondan a la Liga."
+      dirty={dirty} pending={pending} uncertain={uncertain} dismissLabel={confirmed?"Cerrar":"Cancelar"} onClose={reason=>{setOpen(false);if(reason==="discard"){setFields({bank:league.account?.bank??"",beneficiary:league.account?.beneficiary??"",clabe:league.account?.clabe??"",reason:""});setDirty(false);setInvalid("");setMessage("");}}}
+      footer={!confirmed&&!uncertain?<button type="submit" form={`bank-${league.id}`} disabled={pending} className="primary-action min-h-12 rounded-xl px-5 font-semibold disabled:opacity-50">Publicar cuenta receptora</button>:uncertain?<Link className="inline-flex min-h-12 items-center font-semibold text-primary underline" href="/treasury/charges/bank-account">Consultar cuenta publicada</Link>:undefined}>
+      {message&&<p id={`bank-error-${league.id}`} role="alert" className="mb-3 text-sm text-danger">{message}</p>}{confirmed?<p role="status" className="font-semibold text-positive">Cuenta receptora publicada y confirmada.</p>:<form ref={form} id={`bank-${league.id}`} onSubmit={submit} noValidate autoComplete="off"><fieldset disabled={pending||uncertain} className="space-y-4">{accountFields.map(field=><label key={field.key} className="block text-sm text-primary">{field.label}<input name={field.key} className={input} placeholder={field.placeholder} value={fields[field.key]} required inputMode={field.key==="clabe"?"numeric":undefined} maxLength={field.key==="clabe"?18:field.key==="bank"?100:field.key==="beneficiary"?180:2000} onChange={e=>{setFields(current=>({...current,[field.key]:e.target.value}));setDirty(true);setInvalid("");setMessage("");}} aria-invalid={invalid===field.key||undefined} aria-describedby={invalid===field.key?`bank-error-${league.id}`:undefined}/></label>)}</fieldset></form>}
+    </FormDialog></section>;
+}

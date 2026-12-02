@@ -30,3 +30,7 @@ export function chargePaymentLabel(payment: ChargeSummary["payment"]) {
   if (payment.paid === "0.00") return "Sin pagos registrados";
   return payment.balance === "0.00" ? "Pago total" : "Pago parcial";
 }
+export function chargeIsPaid(charge:ChargeSummary){
+  const payment=charge.demoPayment??charge.payment;
+  return !!payment&&(payment.balance==="0.00"||payment.balance.startsWith("-"));
+}

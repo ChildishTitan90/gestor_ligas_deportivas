@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { launchChrome } from './chrome-session.mjs';
 
-export async function billingJourney(origin, fixture, db) {
+export async function billingJourney(origin, fixture, db, { actionsOnly = false } = {}) {
   const browser = await launchChrome(origin + '/login', { commandTimeoutMs: 45000 });
   const str = JSON.stringify, pause = ms => new Promise(resolve => setTimeout(resolve, ms));
   const actions = [];
@@ -49,17 +47,12 @@ export async function billingJourney(origin, fixture, db) {
     } else await browser.evaluate(`(${option}).click()`);
     await wait(`document.getElementById(${str(id)}).getAttribute('aria-expanded')==='false'`);
   };
-  const screenshot = async (name, width, theme) => {
+  const checkLayout = async (width, theme) => {
     await browser.command('Emulation.setDeviceMetricsOverride', { width, height: 950, deviceScaleFactor: 1, mobile: width < 768 });
     await browser.evaluate(`localStorage.setItem('liga-theme',${str(theme)})`);
     await browser.command('Page.reload');
     await wait(`document.readyState==='complete' && !!document.querySelector('main h1') && document.documentElement.dataset.theme===${str(theme)}`);
     assert.equal(await browser.evaluate('document.documentElement.scrollWidth <= innerWidth'), true, 'Sin desbordamiento horizontal');
-    const metrics = await browser.command('Page.getLayoutMetrics');
-    const png = await browser.command('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true,
-      clip: { x: 0, y: 0, width, height: Math.ceil(metrics.cssContentSize.height), scale: 1 } });
-    mkdirSync(process.env.BILLING_EVIDENCE, { recursive: true });
-    writeFileSync(join(process.env.BILLING_EVIDENCE, name + '.png'), Buffer.from(png.data, 'base64'));
   };
   browser.socket.addEventListener('message', event => {
     const item = JSON.parse(event.data);
@@ -122,6 +115,7 @@ export async function billingJourney(origin, fixture, db) {
     assert.ok(save && consult && save !== consult, 'Referencias reales de ambas Server Actions');
     await browser.command('Fetch.disable');
     assert.equal((await db.query('SELECT count(*)::int n FROM sports_management.charges')).rows[0].n, 1);
+    if (actionsOnly) return { save, consult, chargeId: saved[0].id };
     await click('Ver cargo'); await text('Historial de modificaciones');
     await click('Modificar cargo');
     await wait("document.querySelector('dialog[open] [data-dialog-initial]')===document.activeElement", 'Foco inicial del diálogo de corrección');
@@ -141,7 +135,7 @@ export async function billingJourney(origin, fixture, db) {
     assert.equal(await browser.evaluate("document.querySelector('dialog input[name=amount]').value"), '125.75', 'Rechazo del servidor conserva captura');
     await set('dialog input[name="dueOn"]', fixture.due);
     await click('Modificar cargo', 'dialog[open]'); await text('Modificación confirmada.'); await click('Ver cargo actualizado', 'dialog[open]'); await text('125.75');
-    for (const [width, theme] of [[1440, 'light'], [1440, 'dark'], [390, 'light'], [390, 'dark']]) await screenshot(`detalle-${width}-${theme}`, width, theme);
+    for (const [width, theme] of [[1440, 'light'], [1440, 'dark'], [390, 'light'], [390, 'dark']]) await checkLayout(width, theme);
     await nav('/treasury/charges/new'); await pick('charge-seasonId', 'Temporada sintética 176'); await pick('charge-recipientKind', 'Equipo'); await pick('charge-recipientId', 'Pumas sintético');
     await pick('charge-concept', 'Cancha'); await pick('charge-frequency', 'Semanal');
     await fill({ amount: '75.50', dueOn: fixture.due, periodStart: fixture.start, periodEnd: fixture.end, reason: 'Plan semanal sintético' });
@@ -156,7 +150,7 @@ export async function billingJourney(origin, fixture, db) {
     await click('Generar cargo del periodo', 'dialog[open]'); await text('Se recuperó el cargo ya generado para este periodo.');
     assert.equal((await db.query('SELECT count(*)::int n FROM sports_management.charges')).rows[0].n, 2);
     await nav('/treasury/charges');
-    for (const [width, theme] of [[1440, 'light'], [1440, 'dark'], [390, 'light'], [390, 'dark']]) await screenshot(`listado-${width}-${theme}`, width, theme);
+    for (const [width, theme] of [[1440, 'light'], [1440, 'dark'], [390, 'light'], [390, 'dark']]) await checkLayout(width, theme);
     await nav('/treasury/charges/new'); await pick('charge-seasonId', 'Temporada sintética 176'); await pick('charge-recipientKind', 'Club');
     await pick('charge-recipientId', 'Monarcas sintético'); await pick('charge-concept', 'Arbitraje');
     await fill({ amount: '65.25', dueOn: fixture.due, periodStart: `${fixture.year}-07-01`, periodEnd: `${fixture.year}-07-31`, reason: 'Reintento sintético antes de aplicar' });

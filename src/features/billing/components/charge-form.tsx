@@ -18,7 +18,7 @@ const steps = ["Captura", "Revisión", "Resultado confirmado"];
 const primary = "primary-action min-h-12 rounded-xl px-5 py-3 text-sm font-semibold disabled:opacity-50";
 const secondary = "min-h-12 rounded-xl border border-border bg-surface px-5 py-3 text-sm font-semibold text-primary hover:bg-background disabled:opacity-50";
 const draftDefaults: ChargeDraft = {
-  seasonId: "", recipientKind: "", recipientId: "", concept: "", frequency: "ONCE",
+  seasonId: "", recipientKind: "", recipientId: "", concept: "", frequency: "ONCE", resolutionId: "",
   amount: "", dueOn: "", periodStart: "", periodEnd: "", reason: "",
 };
 const fieldOrder = Object.keys(draftDefaults) as CaptureField[];
@@ -53,7 +53,20 @@ export function ChargeForm({ seasons, filters }: {
   function changeDraft(field: CaptureField, value: string) {
     setDirty(true);
     const resetRecipient = field === "seasonId" || field === "recipientKind";
-    setDraft(current => resetRecipient ? { ...current, [field]: value, recipientId: "" } : { ...current, [field]: value });
+    setDraft(current => {
+      const next = { ...current, [field]: value, ...(resetRecipient ? { recipientId: "" } : {}) };
+      if (["seasonId", "recipientKind", "recipientId", "concept"].includes(field)) {
+        next.resolutionId = "";
+        if (field === "concept" && current.concept === "FINE") next.amount = "";
+        if (next.concept === "FINE") { next.amount = ""; next.frequency = "ONCE"; }
+      }
+      if (field === "resolutionId") {
+        const fine = seasons.find(season => season.id === next.seasonId)?.fines?.find(fine => fine.resolutionId === value
+          && fine.recipientKind === next.recipientKind && fine.recipientId === next.recipientId);
+        next.amount = fine?.amount ?? "";
+      }
+      return next;
+    });
     setErrors(current => ({
       ...current, [field]: undefined,
       ...(resetRecipient ? { recipientId: undefined } : {}),
@@ -63,6 +76,11 @@ export function ChargeForm({ seasons, filters }: {
 
   function review(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (draft.concept === "FINE" && !draft.resolutionId) {
+      setErrors({ resolutionId: "Selecciona una resolución emitida para este destinatario." });
+      requestAnimationFrame(() => focusFormControl(form.current, "resolutionId"));
+      return;
+    }
     const parsed = chargeCaptureSchema.safeParse(draft);
     if (!parsed.success) {
       const issues = parsed.error.issues;
@@ -76,7 +94,7 @@ export function ChargeForm({ seasons, filters }: {
       if (first) requestAnimationFrame(() => focusFormControl(form.current, first));
       return;
     }
-    const { recipientId, recipientKind, ...data } = parsed.data;
+    const { recipientId, recipientKind, resolutionId, ...data } = parsed.data;
     const selected = seasons.find(season => season.id === data.seasonId);
     const recipient = selected?.recipients.find(item => item.id === recipientId && item.kind === recipientKind);
     if (!selected || !recipient) {
@@ -87,11 +105,19 @@ export function ChargeForm({ seasons, filters }: {
     }
 
     const season = { id: selected.id, name: selected.name, league: selected.league };
+    const fine = data.concept === "FINE" ? selected.fines?.find(fine => fine.resolutionId === resolutionId
+      && fine.recipientId === recipient.id && fine.recipientKind === recipient.kind) : undefined;
+    if (data.concept === "FINE" && !fine) {
+      setErrors({ resolutionId: "La resolución ya no está disponible para este destinatario. Actualiza la captura." });
+      requestAnimationFrame(() => focusFormControl(form.current, "resolutionId"));
+      return;
+    }
     const command = createChargeSchema.parse({
       ...data, operationId: crypto.randomUUID(),
+      ...(fine ? { resolutionId: fine.resolutionId } : {}),
       recipient: recipient.kind === "CLUB" ? { kind: "CLUB", clubId: recipient.id } : { kind: "TEAM", seasonTeamId: recipient.id },
     });
-    setIntent({ command, terms: { ...data, currency: "MXN", season, recipient } });
+    setIntent({ command, terms: { ...data, currency: "MXN", season, recipient, ...(fine ? { fine } : {}) } });
     setResult("idle");
     requestAnimationFrame(() => reviewHeading.current?.focus());
   }

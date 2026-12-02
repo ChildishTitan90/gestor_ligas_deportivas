@@ -1,16 +1,19 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createServer } from 'node:net';
 import pg from 'pg';
+import { parse } from 'dotenv';
 import { childEnvironment } from './ci/delegate-isolated-runtime.mjs';
 import { PREVIEW_MARKER, PREVIEW_ROLE, provisionPreviewRuntime } from './preview/runtime-plan.mjs';
+import { paymentStorageEnvironment } from './ci/payment-storage-profile.mjs';
 
 // Nunca lee .env ni acepta conexiones externas. Posee únicamente este contenedor sin volúmenes.
 const major = process.argv.includes('--postgres=17') ? 17 : 15;
+const paymentsSmoke = process.argv.includes('--payments-smoke') || process.argv.includes('--payments');
 const nonce = randomBytes(8).toString('hex');
 const container = `pdgld176-${nonce}`;
 const database = `pdgld48_test_${nonce}`;
@@ -21,16 +24,28 @@ let generatedDirectory;
 const manifest = join(privateRoot, 'fixture.json');
 const base = { ...childEnvironment(process.env), NEXT_TELEMETRY_DISABLED: '1',
   AUTH_TEST_RUN: '1', BILLING_ISOLATED: '1', BILLING_MANIFEST: manifest,
-  BILLING_EVIDENCE: resolve(`.artifacts/billing/pg${major}`),
+  ...(process.argv.includes('--fines-only') ? { BILLING_FINES_ONLY: '1' } : {}),
+  // CI conserva artefactos; en local viven solo en el temporal propio del runner.
+  BILLING_EVIDENCE: process.env.CI === 'true' ? resolve(`.artifacts/billing/pg${major}`) : join(privateRoot, 'evidence'),
   NEXTAUTH_SECRET: randomBytes(48).toString('hex'), ACCOUNT_EMAIL_ENABLED: 'false', PASSWORD_RECOVERY_ENABLED: 'false',
   BILLING_CRON_SECRET: randomBytes(32).toString('hex'), BILLING_CRON_ENVIRONMENT: 'LOCAL', BILLING_CRON_PROJECT_REF: 'local-isolated',
   VMX_API_KEY: '', SUPABASE_URL: '', SUPABASE_STORAGE_SERVER_KEY: '', RESEND_API_KEY: '',
   ...(process.env.CHROME_BIN ? { CHROME_BIN: process.env.CHROME_BIN } : {}),
 };
+if (paymentsSmoke) {
+  // Opt-in explícito: solo Storage del proyecto de PRUEBAS; jamás conexiones SQL
+  // de .env. La base y la sesión continúan siendo propiedad del runner.
+  const local = process.env.CI === 'true' || !existsSync('.env.local') ? {} : parse(readFileSync('.env.local', 'utf8'));
+  Object.assign(base, paymentStorageEnvironment({ ...local, ...Object.fromEntries(
+    ['SUPABASE_URL','SUPABASE_STORAGE_SERVER_KEY','SUPABASE_PAYMENT_RECEIPTS_BUCKET'].filter(name => process.env[name]).map(name => [name, process.env[name]])) }));
+  base.BILLING_DEMO_ENABLED = 'true';
+  if (process.argv.includes('--manual-only')) base.PAYMENT_ACCEPTANCE_ONLY = '1';
+  delete base.BILLING_EVIDENCE;
+}
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 let created = false, server, serverExit, diagnostic = '', db, adminUrl, runtimeUrl, fixture;
 const safe = value => {
-  for (const secret of [adminUrl, runtimeUrl, base.NEXTAUTH_SECRET, fixture?.password].filter(Boolean)) value = value.replaceAll(secret, '[privado]');
+  for (const secret of [adminUrl, runtimeUrl, base.NEXTAUTH_SECRET, base.SUPABASE_STORAGE_SERVER_KEY, fixture?.password].filter(Boolean)) value = value.replaceAll(secret, '[privado]');
   return value.replace(/postgres(?:ql)?:\/\/[^\s"']+/gi, '[base desechable]').replace(/\$argon2[^\s"']+/g, '[hash omitido]');
 };
 function docker(args) {
@@ -45,7 +60,7 @@ function run(args, env, output = false) {
 }
 async function runSuite(env) {
   await new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, ['--conditions=react-server', '--import', 'tsx', '--test', '--test-concurrency=1', process.argv.includes('--automation-only') ? 'tests/integration/billing-automation.test.mjs' : 'tests/integration/billing.test.mjs'],
+    const child = spawn(process.execPath, ['--conditions=react-server', '--import', 'tsx', '--test', '--test-concurrency=1', paymentsSmoke ? 'tests/integration/payments-smoke.test.mjs' : process.argv.includes('--automation-only') ? 'tests/integration/billing-automation.test.mjs' : 'tests/integration/billing.test.mjs'],
       { env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     const capture = stream => {
       let pending = '';
@@ -78,15 +93,29 @@ try {
   assert.ok(inspected.Mounts.every(m => m.Type === 'tmpfs'));
   const mapping = /^127\.0\.0\.1:(\d+)$/.exec(docker(['port', container, '5432/tcp'])); assert.ok(mapping);
   for (let n = 0; ; n++) {
-    try { docker(['exec', container, 'pg_isready', '-U', 'postgres']); break; }
+    try { docker(['exec', container, 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres']); break; }
     catch { if (n === 79) throw Error('PostgreSQL desechable no disponible.'); await pause(250); }
   }
   adminUrl = `postgresql://postgres:synthetic@127.0.0.1:${mapping[1]}/${database}`;
   const env = { ...base, DATABASE_URL: adminUrl, DIRECT_URL: adminUrl };
+  if (paymentsSmoke) {
+    // La suite del motor construye sus propias concesiones aisladas. No debe
+    // heredar la matriz RF22 completa de los recorridos de Tesorería.
+    const authorizationDatabase = `pdgld54_test_${nonce}`;
+    const owner = new pg.Client({ connectionString: adminUrl }); await owner.connect();
+    try { await owner.query(`CREATE DATABASE "${authorizationDatabase}"`); } finally { await owner.end(); }
+    const authorizationUrl = new URL(adminUrl); authorizationUrl.pathname = `/${authorizationDatabase}`;
+    const authorizationEnv = { ...env, DATABASE_URL: authorizationUrl.href, DIRECT_URL: authorizationUrl.href };
+    run(['node_modules/prisma/build/index.js','migrate','deploy'], authorizationEnv);
+    run(['--conditions=react-server','--import','tsx','--test','tests/integration/authorization-engine.test.ts'], authorizationEnv, true);
+  }
   run(['node_modules/prisma/build/index.js', 'migrate', 'deploy'], env);
   run(['--conditions=react-server', '--import', 'tsx', 'tests/integration/billing-fixture.ts'], env, true);
   fixture = JSON.parse(readFileSync(manifest, 'utf8'));
   db = new pg.Client({ connectionString: adminUrl }); await db.connect();
+  const version = (await db.query('SHOW server_version')).rows[0].server_version;
+  assert.equal(Number(version.split('.')[0]), major, 'La versión SQL real debe coincidir con la matriz');
+  console.log(`PostgreSQL probado: ${version}`);
   await db.query(`COMMENT ON DATABASE "${database}" IS '${PREVIEW_MARKER}'`);
   await db.query(`DO $fixture$ DECLARE t record; BEGIN
     FOR t IN SELECT tablename FROM pg_tables WHERE schemaname='sports_management' LOOP
@@ -108,7 +137,7 @@ try {
     try { if ((await fetch(origin + '/api/auth/csrf', { signal: AbortSignal.timeout(5000) })).ok) break; } catch { /* Compilación inicial. */ }
     await pause(250);
   }
-  console.log(`PDGLD-176 PostgreSQL ${major}: HTTP/NextAuth reales; backend con perfil limitado y RLS.`);
+  console.log(`${paymentsSmoke ? 'PDGLD-179' : 'PDGLD-176'} PostgreSQL ${major}: HTTP/NextAuth reales; backend con perfil limitado y RLS.${paymentsSmoke ? ' Storage de pruebas real; sin capturas.' : ''}`);
   // Admin se usa exclusivamente para inspección y fallos inyectados en la BD desechable.
   await runSuite({ ...runtimeEnv, BILLING_ADMIN_URL: adminUrl });
 } catch (error) {

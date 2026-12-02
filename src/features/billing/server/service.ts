@@ -7,8 +7,10 @@ import { requireOperationalUser } from "@/server/auth/session";
 import { lockAuthorization } from "@/server/auth/authorization";
 import { billingCommandSchema, type BillingCommand } from "../schemas";
 import type { BillingReceipt, BillingResult } from "../types";
-import { authorizeRecipient, BillingError, recipientOf, isChargeConstraintConflict } from "./access";
+import { authorizeRecipient, billingCatalog, BillingError, recipientOf, isChargeConstraintConflict } from "./access";
 import { insertCharge } from "./charge-writer";
+import { readFineForCreation } from "./disciplinary-fines";
+import { cardDemoMovements } from "./card-demo";
 
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return JSON.stringify(value.map(canonical));
@@ -89,8 +91,19 @@ export async function executeBillingCommand(input: unknown): Promise<BillingRece
 }
 
 async function createCharge(tx: Prisma.TransactionClient, actorId: string, input: Extract<BillingCommand, { action: "CREATE" }>["input"]) {
-  // PDGLD-27 todavía no publica el contrato de resolución firme y sanción exigible.
-  if (input.concept === "FINE") throw new BillingError("RESOLUTION_UNAVAILABLE");
+  if (input.concept === "FINE") {
+    const fine = await readFineForCreation(tx, actorId, await billingCatalog(tx, actorId, "CREATE"), input.resolutionId);
+    const recipientId = input.recipient.kind === "CLUB" ? input.recipient.clubId : input.recipient.seasonTeamId;
+    if (fine.seasonId !== input.seasonId || fine.recipientKind !== input.recipient.kind || fine.recipientId !== recipientId)
+      throw new BillingError("RESOLUTION_RECIPIENT_MISMATCH");
+    if (!new Prisma.Decimal(input.amount).equals(fine.amount)) throw new BillingError("RESOLUTION_AMOUNT_MISMATCH");
+    const concept = await tx.charge_concepts.findUniqueOrThrow({ where: { code: "FINE" }, select: { id: true } });
+    return insertCharge(tx, actorId, { season_id: fine.seasonId,
+      club_id: fine.recipientKind === "CLUB" ? fine.recipientId : null,
+      season_team_id: fine.recipientKind === "TEAM" ? fine.recipientId : null,
+      charge_concept_id: concept.id, amount: new Prisma.Decimal(fine.amount), sanction_id: fine.sanctionId,
+      due_on: date(input.dueOn), period_start_date: date(input.periodStart), period_end_date: date(input.periodEnd) });
+  }
   const concept = await tx.charge_concepts.findUnique({ where: { code: input.concept }, select: { id: true } });
   if (!concept) throw new BillingError("CONTEXT_CHANGED");
   const target = input.recipient.kind === "CLUB" ? { club_id: input.recipient.clubId, season_team_id: null }
@@ -124,7 +137,8 @@ async function modifyCharge(tx: Prisma.TransactionClient, input: Extract<Billing
   const charge = await tx.charges.findUniqueOrThrow({ where: { id: input.chargeId } });
   if (charge.version !== input.version) throw new BillingError("VERSION_CONFLICT");
   if (charge.voided_at || charge.sanction_id) throw new BillingError("POLICY_UNCONFIRMED");
-  if (await tx.payments.count({ where: { charge_id: charge.id } })) throw new BillingError("CHARGE_HAS_PAYMENTS");
+  if (await tx.payments.count({ where: { charge_id: charge.id } }) || (await cardDemoMovements(tx, charge.id)).length)
+    throw new BillingError("CHARGE_HAS_PAYMENTS");
   if (date(input.dueOn) < charge.issued_on) throw new BillingError("INVALID_DUE_DATE");
   const updated = await tx.charges.update({ where: { id: charge.id }, data: {
     amount: new Prisma.Decimal(input.amount), due_on: date(input.dueOn), version: { increment: 1 },

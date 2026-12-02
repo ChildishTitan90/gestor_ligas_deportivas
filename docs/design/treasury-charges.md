@@ -15,3 +15,11 @@ El aviso de demostración acompaña las vistas. Ante una respuesta incierta se c
 Las vistas ahora muestran registros autorizados del servidor. La última etapa de captura requiere un acuse real. Un plan semanal confirmado lleva a su generación por periodo desde el listado. La edición breve de importe y vencimiento usa FormDialog, versión esperada y motivo. El detalle conserva el origen de los filtros y el historial de cambios.
 
 El filtro mensual acepta un mes independiente de la página de resultados. El listado pagina en el servidor y cuenta la colección autorizada completa. Con varias ligas se exige elegir el contexto. La consulta de una respuesta incierta conserva el mismo payload y UUID mientras siga abierta la página.
+
+## Multas conectadas a PDGLD-27 · 1 de diciembre de 2026
+
+En Nuevo cargo, Multa permite seleccionar una resolución emitida y todavía sin cargo para el destinatario autorizado. Importe procede de la resolución y se muestra de solo lectura; la modalidad queda en Único. Tesorería captura motivo, periodo y vencimiento. La revisión, confirmación y detalle conservan el folio del expediente y la referencia estable, sin abrir anexos disciplinarios ni conceder permisos de Disciplina.
+
+Víctor definió que una multa del jugador se cobra al club de su inscripción sancionada; una multa de equipo, al propio equipo. La captura explica ese origen y el servidor valida el deudor; no se permite escoger otro club para desplazar la deuda. Un estado vacío explica que propuestas, resoluciones antiguas sin referencia y multas ya cobradas no son opciones disponibles.
+
+Esta integración sustituye el bloqueo general por falta de PDGLD-27 documentado en la primera entrega. Una propuesta o una resolución no verificable siguen bloqueadas. Crear el cargo conserva saldo pendiente; no acredita pago ni modifica una resolución.

@@ -322,6 +322,13 @@ jobs:
         run: npm run test:billing-ui
         env:
           CHROME_BIN: /usr/bin/google-chrome
+      - name: Probar pagos manuales con sesión, PostgreSQL, RLS y Storage de pruebas reales
+        run: npm run test:payments -- --postgres=${{ matrix.postgres }}
+        env:
+          CHROME_BIN: /usr/bin/google-chrome
+          SUPABASE_URL: https://loaztwwpwsaqzdtdtvvj.supabase.co
+          SUPABASE_PAYMENT_RECEIPTS_BUCKET: comprobantes-pagos
+          SUPABASE_STORAGE_SERVER_KEY: ${{ secrets.SUPABASE_TEST_STORAGE_SERVER_KEY }}
       - name: Conservar evidencia sintética
         if: ${{ always() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

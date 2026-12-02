@@ -229,6 +229,7 @@ model charge_concepts {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model charges {
+  payment_submissions payment_submissions[]
   automation_source String? @unique
   automation_policy_id String? @db.Uuid
   billing_automation_policies billing_automation_policies? @relation(fields:[automation_policy_id],references:[id],onDelete:NoAction,onUpdate:NoAction)
@@ -260,8 +261,8 @@ model charges {
   payments          payments[]
 
   @@unique([billing_plan_id, period_start_date])
-  @@unique([season_id, club_id, charge_concept_id, period_start_date, period_end_date], map: "charges_club_business_period", where: raw("((club_id IS NOT NULL) AND (automation_source IS NULL))"))
-  @@unique([season_id, season_team_id, charge_concept_id, period_start_date, period_end_date], map: "charges_team_business_period", where: raw("((season_team_id IS NOT NULL) AND (automation_source IS NULL))"))
+  @@unique([season_id, club_id, charge_concept_id, period_start_date, period_end_date], map: "charges_club_business_period", where: raw("((club_id IS NOT NULL) AND (automation_source IS NULL) AND (sanction_id IS NULL))"))
+  @@unique([season_id, season_team_id, charge_concept_id, period_start_date, period_end_date], map: "charges_team_business_period", where: raw("((season_team_id IS NOT NULL) AND (automation_source IS NULL) AND (sanction_id IS NULL))"))
   @@index([charge_concept_id], map: "fk_charges_charge_concept_id_fkey")
   @@index([club_id], map: "fk_charges_club_id_fkey")
   @@index([club_id, season_id], map: "fk_charges_club_id_season_id_fkey")
@@ -636,6 +637,7 @@ model event_types {
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model files {
+  payment_submission payment_submissions?
   referee_credential referee_presentation_credentials?
   id                                                                String                      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   storage_key                                                       String                      @unique
@@ -783,6 +785,7 @@ model imports {
 
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model leagues {
+  billing_bank_account billing_bank_accounts?
   referee_operations referee_operations[]
   id                     String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name                   String                   @unique
@@ -1254,6 +1257,11 @@ model payment_voids {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model payments {
+  submission payment_submissions?
+  external_reference String? @db.VarChar(200)
+  replaces_payment_id String? @unique @db.Uuid
+  original_payment payments? @relation("payment_replacement",fields:[replaces_payment_id],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  replacement_payment payments? @relation("payment_replacement")
   id               String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   charge_id        String         @db.Uuid
   reference_number String         @unique
@@ -1270,6 +1278,7 @@ model payments {
 
   @@index([charge_id], map: "fk_payments_charge_id_fkey")
   @@index([receipt_file_id], map: "fk_payments_receipt_file_id_fkey")
+  @@unique([receipt_file_id], map:"payments_receipt_file_unique", where:raw("(receipt_file_id IS NOT NULL)"))
   @@index([recorded_by], map: "fk_payments_recorded_by_fkey")
   @@schema("sports_management")
 }
@@ -2142,6 +2151,9 @@ model user_roles {
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 /// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
 model users {
+  submitted_payments payment_submissions[] @relation("payment_submitter")
+  reviewed_payments payment_submissions[] @relation("payment_reviewer")
+  billing_bank_accounts billing_bank_accounts[]
   mfa_factor mfa_factors?
   mfa_codes mfa_recovery_codes[]
   billing_automation_policies billing_automation_policies[]
@@ -2615,4 +2627,44 @@ model billing_automation_policies {
  charges charges[]
  @@unique([season_id,kind,revision])
  @@schema("sports_management")
+}
+
+model payment_submissions {
+  id String @id @db.Uuid
+  charge_id String @db.Uuid
+  submitted_by String @db.Uuid
+  input_hash String
+  amount Decimal @db.Decimal(12,2)
+  paid_on DateTime @db.Date
+  external_reference String @db.VarChar(200)
+  receipt_file_id String @unique @db.Uuid
+  reason String
+  status String @default("PENDING")
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  reviewed_by String? @db.Uuid
+  reviewed_at DateTime? @db.Timestamptz(6)
+  review_reason String?
+  review_key String? @unique @db.Uuid
+  review_hash String?
+  payment_id String? @unique @db.Uuid
+  charges charges @relation(fields:[charge_id],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  submitter users @relation("payment_submitter",fields:[submitted_by],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  reviewer users? @relation("payment_reviewer",fields:[reviewed_by],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  files files @relation(fields:[receipt_file_id],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  payments payments? @relation(fields:[payment_id],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  @@index([charge_id,status])
+  @@schema("sports_management")
+}
+
+model billing_bank_accounts {
+  league_id String @id @db.Uuid
+  bank String @db.VarChar(100)
+  beneficiary String @db.VarChar(180)
+  clabe String @db.Char(18)
+  revision Int @default(1)
+  updated_by String @db.Uuid
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  leagues leagues @relation(fields:[league_id],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  users users @relation(fields:[updated_by],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  @@schema("sports_management")
 }
