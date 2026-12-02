@@ -70,10 +70,10 @@ test('expedientes y resoluciones contra PostgreSQL desechable', async t => {
       await q("COMMENT ON DATABASE " + '"' + new URL(process.env.DATABASE_URL!).pathname.slice(1) + '"' + " IS '" + PREVIEW_MARKER + "'");
       await q("DO $$ DECLARE t record; BEGIN FOR t IN SELECT tablename FROM pg_tables WHERE schemaname='sports_management' LOOP EXECUTE format('ALTER TABLE sports_management.%I ENABLE ROW LEVEL SECURITY',t.tablename); END LOOP; END $$");
       await provisionPreviewRuntime(db);
-      const file = await id("INSERT INTO sports_management.files(storage_key,original_name,mime_type,size_bytes,uploaded_by) VALUES('disciplinary-evidence/prueba','evidencia.pdf','application/pdf',4,$1) RETURNING id",[board]);
-      const evidence = await id('INSERT INTO sports_management.case_evidence(case_id,file_id) VALUES($1,$2) RETURNING id',[cases[0],file]);
       await q('BEGIN');
       try {
+        const file = await id("INSERT INTO sports_management.files(storage_key,original_name,mime_type,size_bytes,uploaded_by) VALUES('disciplinary-evidence/prueba','evidencia.pdf','application/pdf',4,$1) RETURNING id",[board]);
+        const evidence = await id('INSERT INTO sports_management.case_evidence(case_id,file_id) VALUES($1,$2) RETURNING id',[cases[0],file]);
         await q('SET LOCAL ROLE gestor_ligas_preview');
         await q('SELECT set_config($1,$2,true),set_config($3,$4,true)',['app.user_id',board,'app.reason','Prueba Preview RLS']);
         await q('SELECT id,case_id,file_id FROM sports_management.case_evidence WHERE id=$1',[evidence]);
