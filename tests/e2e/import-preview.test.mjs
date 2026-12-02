@@ -6,7 +6,9 @@ import {tmpdir} from 'node:os';
 import {resolve} from 'node:path';
 import {launchChrome} from './chrome-session.mjs';
 
-const origin='http://127.0.0.1:3171';
+const origin=process.env.IMPORT_PREVIEW_ORIGIN??'http://127.0.0.1:3171';
+const target=new URL(origin);
+assert.equal(target.protocol,'http:');assert.equal(target.hostname,'127.0.0.1');assert.equal(target.pathname,'/');assert.equal(target.username+target.password+target.search+target.hash,'');
 test('PDGLD-171 · Next real, lectura local CSV/XLSX y conciliación sintética', {timeout:240000}, async()=>{
  const chrome=await launchChrome(origin+'/dev/imports');const requests=[];
  chrome.socket.addEventListener('message',e=>{const x=JSON.parse(e.data);if(x.method==='Network.requestWillBeSent')requests.push(x.params.request.url);});
@@ -90,7 +92,7 @@ test('PDGLD-171 · Next real, lectura local CSV/XLSX y conciliación sintética'
   await select('design-state','Recorrido completo');
   assert.equal(requests.some(u=>u.includes('/api/')),false,'La vista local no debe abrir APIs ni sesiones');
   assert.equal(requests.some(u=>!u.startsWith(origin)&&!u.startsWith('blob:')&&!u.startsWith('data:')),false,'Petición externa inesperada');
-  const result={date:'2026-11-29',route:origin+'/dev/imports',runtime:'Next.js + Chrome real; sin sesión ni base de datos',data:'sintéticos; conciliación y confirmación simuladas',formats:['CSV UTF-8','XLSX ZIP deflate con inline strings'],widths:[390,1280],themes:['light','dark'],checks:['mapeo obligatorio','CSV y XLSX generan mismas filas','cinco entidades y contexto dependiente','XLSX fórmulas, varias hojas y expansión excesiva rechazados','XLSX cadenas compartidas','menú móvil con Escape y retorno de foco','errores, duplicados y ambigüedades excluidos','selección explícita y resumen recuperable','confirmación simulada sin aplicación','descarga CSV y XLSX desde un solo botón','diálogo de formato con Escape y retorno de foco','teclado y foco visible','Escape y retorno de foco','carga/vacío/error/denegado simulados','ninguna llamada API o externa'],applied:0};
+  const result={date:new Intl.DateTimeFormat('en-CA',{timeZone:'America/Mexico_City'}).format(new Date()),route:origin+'/dev/imports',runtime:'Next.js + Chrome real; sin sesión ni base de datos',data:'sintéticos; conciliación y confirmación simuladas',formats:['CSV UTF-8','XLSX ZIP deflate con inline strings'],widths:[390,1280],themes:['light','dark'],checks:['mapeo obligatorio','CSV y XLSX generan mismas filas','cinco entidades y contexto dependiente','XLSX fórmulas, varias hojas y expansión excesiva rechazados','XLSX cadenas compartidas','menú móvil con Escape y retorno de foco','errores, duplicados y ambigüedades excluidos','selección explícita y resumen recuperable','confirmación simulada sin aplicación','descarga CSV y XLSX desde un solo botón','diálogo de formato con Escape y retorno de foco','teclado y foco visible','Escape y retorno de foco','carga/vacío/error/denegado simulados','ninguna llamada API o externa'],applied:0};
   if(evidence)await writeFile(resolve(evidence,'browser-results.json'),JSON.stringify(result,null,2)+'\n');
  }finally{await chrome.close();await rm(downloads,{recursive:true,force:true});}
 });

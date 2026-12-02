@@ -1,6 +1,6 @@
 # PDGLD-171 — Preparación de revisión del commit local
 
-02/12/2026. Diseño aprobado por la usuaria mediante «ya lo apruebo», después del ajuste de descarga única CSV/XLSX. Esta aprobación autoriza preparar la entrega local; no se solicitó revisión al equipo, no se abrió PR y no se publicó la rama. Los cambios de estado en Jira siguen a cargo de la usuaria.
+02/12/2026. Diseño aprobado por la usuaria mediante «ya lo apruebo», después del ajuste de descarga única CSV/XLSX. La preparación inicial produjo el commit local d73a712. La instrucción posterior de completar la entrega autoriza publicar un PR en borrador y comprobar CI; no se solicita revisión al equipo ni se realiza merge. Los cambios de estado en Jira siguen a cargo de la usuaria.
 
 ## Contenido para revisar
 
@@ -18,10 +18,10 @@ La revisión local comprobó:
 
 `npm run test:import-preview`: 17 pruebas aprobadas, cero fallos; incluye la regresión del monitor compartido. `test:import-preview-browser` reproduce el recorrido sobre el servidor local de Next: Chrome real, 390/1280 claro/oscuro, foco/teclado, menú móvil y diálogo; descargas CSV/XLSX cotejadas byte a byte. El resultado aprobado está en `pdgld171/download-browser-results.txt` y el código verificado se identifica por SHA-256 en `pdgld171/environment.json`. No se atribuye validez a intentos incompletos anteriores.
 
-Typecheck aprobado. Lint sin errores, con 20 advertencias ya presentes en los archivos de disciplina integrados desde develop. No se ejecutó CI remoto porque no hubo push; los comandos nuevos de prueba no se presentan como suites ya conectadas al pipeline. Véase [matriz y recorrido](pdgld171-preview.md).
+Typecheck aprobado. Lint sin errores, con 20 advertencias ya presentes en los archivos de disciplina integrados desde develop. En la preparación inicial no hubo CI remoto. La entrega posterior conecta las pruebas de contrato y Chrome aislado al pipeline; sus resultados remotos se registran en el PR, separadamente de las pruebas locales. Véase [matriz y recorrido](pdgld171-preview.md).
 
 ## Decisiones y etapas siguientes
 
 Víctor debe concretar columnas/formatos/claves de conciliación, unidad atómica y parciales, excepción inicial de ventana si existe, retención privada, permisos y adaptadores. La importación definitiva corresponde a PDGLD-172 y la aceptación integral a PDGLD-173; la aprobación visual no los acredita. No se propone cerrar PDGLD-39/171 por este commit.
 
-El siguiente paso requiere la indicación de la usuaria para publicar o solicitar revisión al equipo. Hasta entonces, la entrega permanece local y la vista continúa disponible para probarla.
+La publicación se prepara como borrador para comprobar CI. La usuaria conserva cuándo pedir revisión al equipo, hacer merge y cambiar Jira; véase `pdgld171-closeout.md`. La vista continúa disponible para probarla.

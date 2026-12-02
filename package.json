@@ -144,7 +144,8 @@
     "test:audit:browser": "node --test tests/e2e/audit-workspace.test.mjs",
     "test:audit:integration": "node scripts/test-audit.mjs --http --browser",
     "test:import-preview": "node --import tsx --test src/features/imports/preview.test.ts src/features/auth/components/session-activity.test.mjs",
-    "test:import-preview-browser": "node --test tests/e2e/import-preview.test.mjs"
+    "test:import-preview-browser": "node --test tests/e2e/import-preview.test.mjs",
+    "test:import-preview-isolated": "node scripts/test-import-preview.mjs"
   },
   "dependencies": {
     "@prisma/adapter-pg": "7.10.1",

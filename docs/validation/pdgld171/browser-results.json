@@ -1,6 +1,6 @@
 {
   "date": "2026-12-02",
-  "route": "http://127.0.0.1:3171/dev/imports",
+  "route": "http://127.0.0.1:63222/dev/imports",
   "runtime": "Next.js + Chrome real; sin sesión ni base de datos",
   "data": "sintéticos; conciliación y confirmación simuladas",
   "formats": [

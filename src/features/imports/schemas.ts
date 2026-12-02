@@ -1,5 +1,6 @@
 import {z} from 'zod';
-import {limits} from './contract';
+import {entities,limits} from './contract';
+import {validateMapping} from './preview';
 
 /** Propuesta para el adaptador de PDGLD-172; no son endpoints activos. */
 const context=z.strictObject({leagueId:z.uuid(),seasonId:z.uuid(),categoryId:z.uuid().optional(),ruleId:z.uuid().optional()});
@@ -8,6 +9,10 @@ export const importPreviewInput=z.strictObject({
   file:z.strictObject({privateFileId:z.uuid(),sha256:z.string().regex(/^[a-f0-9]{64}$/),format:z.enum(['csv','xlsx']),bytes:z.number().int().min(1).max(limits.bytes)}),
   mapping:z.record(z.string().min(1).max(80),z.string().min(1).max(120)),
 }).superRefine((value,ctx)=>{
+  const mappingError=validateMapping(value.entity,value.mapping);
+  if(mappingError)ctx.addIssue({code:'custom',path:['mapping'],message:mappingError});
+  const fields:readonly string[]=entities[value.entity].fields.map(field=>field.key);
+  if(Object.keys(value.mapping).some(key=>!fields.includes(key)))ctx.addIssue({code:'custom',path:['mapping'],message:'El mapeo contiene campos ajenos a la entidad.'});
   if(['teams','players'].includes(value.entity)&&!value.context.categoryId)ctx.addIssue({code:'custom',path:['context','categoryId'],message:'Selecciona una categoría.'});
   if(value.entity==='articles'&&!value.context.ruleId)ctx.addIssue({code:'custom',path:['context','ruleId'],message:'Selecciona un reglamento.'});
 });

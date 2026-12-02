@@ -41,3 +41,14 @@ test('contrato de confirmación rechaza filas repetidas, campos ajenos y selecci
  for(const extra of [{selectedRows:[]},{selectedRows:[2,2]},{applied:true}])assert.equal(importConfirmationInput.safeParse({...base,...extra}).success,false);
  assert.equal(importPreviewInput.safeParse({entity:'players',context:{leagueId:base.operationId,seasonId:base.operationId}}).success,false);
 });
+
+test('contrato de vista previa exige mapeo completo, exclusivo y contexto dependiente',async()=>{
+ const {importPreviewInput}=await import('./schemas');
+ const id='00000000-0000-4000-8000-000000000001';
+ const input={operationId:id,entity:'clubs',context:{leagueId:id,seasonId:id},file:{privateFileId:id,sha256:'a'.repeat(64),format:'csv',bytes:100},mapping:{reference:'folio',name:'nombre'}};
+ assert.equal(importPreviewInput.safeParse(input).success,true);
+ for(const mapping of [{},{reference:'folio'},{reference:'folio',name:'folio'},{...input.mapping,applied:'oculto'}])assert.equal(importPreviewInput.safeParse({...input,mapping}).success,false);
+ const teams={...input,entity:'teams',mapping:{...input.mapping,club:'club'}};
+ assert.equal(importPreviewInput.safeParse(teams).success,false);
+ assert.equal(importPreviewInput.safeParse({...teams,context:{...input.context,categoryId:id}}).success,true);
+});

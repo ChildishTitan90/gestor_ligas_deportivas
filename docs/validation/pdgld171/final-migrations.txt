@@ -1,0 +1,5 @@
+
+> gestor_ligas_deportivas@0.1.0 ci:guard-migrations
+> node scripts/ci/guard-migrations.mjs
+
+Las migraciones existentes se conservaron intactas.

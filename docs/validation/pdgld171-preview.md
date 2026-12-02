@@ -1,6 +1,6 @@
 # PDGLD-171 — Revisión personal de las vistas
 
-Inicio de la evidencia: 29/11/2026; actualización y aprobación visual: 02/12/2026. Rama: `feat/PDGLD-171-importacion-vista-previa`. Base actual revisada: develop `0c6e7ca` (incluye #75, #76 y #77). La usuaria aprobó el diseño, incluido el botón único de descarga; se prepara el commit local. No se solicitó revisión al equipo, no se publicó PR y no se cambió Jira.
+Inicio de la evidencia: 29/11/2026; actualización y aprobación visual: 02/12/2026. Rama: `feat/PDGLD-171-importacion-vista-previa`. Base actual revisada: develop `0c6e7ca` (incluye #75, #76 y #77). La usuaria aprobó el diseño, incluido el botón único de descarga; se preparó el commit local d73a712 y posteriormente indicó completar la entrega. Se publica un PR en borrador para comprobar CI. No se solicitó revisión al equipo ni se cambió Jira.
 
 ## Abrir y recorrer
 
@@ -54,3 +54,9 @@ Se actualizó el worktree por fast-forward a develop 0c6e7ca (#77), conservando 
 Resultado del ajuste: recorrido Chrome aprobado, cero fallos; CSV y XLSX descargados y cotejados byte a byte; typecheck aprobado. Lint termina sin errores y con 20 advertencias en archivos integrados de develop, ajenos al control de descarga. Se corrigió la espera del harness para que el descarte se accione después de recibir su foco inicial.
 
 Comandos repetibles añadidos: `npm run test:import-preview` para contrato/parsing/aislamiento, y `npm run test:import-preview-browser` con el servidor local 3171 ya iniciado para el recorrido de Chrome. No se afirma que estas suites nuevas estén conectadas al CI remoto; no hubo publicación en esta etapa.
+
+## Preparación para cerrar la etapa
+
+La instrucción posterior de la usuaria autoriza preparar la publicación. Se añade ejecución al CI de `test:import-preview` y del nuevo `test:import-preview-isolated`: este último inicia y retira su propio servidor Next en loopback, sin BD ni credenciales habituales, y ejecuta Chrome sobre él. El contrato propuesto también rechaza mapeos incompletos, duplicados o de campos ajenos. La evidencia final corresponde a 18 pruebas unitarias y a la ejecución aislada; los 17 casos anteriores se conservan como registro histórico.
+
+[Pasos concretos de cierre](pdgld171-closeout.md). La revisión independiente, aceptación técnica, merge y transiciones Jira siguen pendientes de las personas responsables. Los pendientes documentados/protegidos no se presentan como acuerdos confirmados ni como motivo para implementar PDGLD-172 dentro de esta subtarea.

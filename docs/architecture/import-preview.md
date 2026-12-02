@@ -1,6 +1,6 @@
 # PDGLD-171 — Contrato y vistas de importación
 
-Revisión local de diseño del 29/11/2026, rama `feat/PDGLD-171-importacion-vista-previa`, base `origin/develop` 13e05a4. Fuentes: [PDGLD-171](https://victoranhernandez.atlassian.net/browse/PDGLD-171) y [PDGLD-39](https://victoranhernandez.atlassian.net/browse/PDGLD-39), sin comentarios al consultarlos. La usuaria aprobó el diseño el 02/12/2026, incluido el botón único de descarga. Se prepara un commit local para revisión; no hay publicación, PR ni solicitud de revisión al equipo. La aprobación visual no sustituye los acuerdos de servidor con Víctor.
+Revisión local de diseño del 29/11/2026, rama `feat/PDGLD-171-importacion-vista-previa`, base `origin/develop` 13e05a4. Fuentes: [PDGLD-171](https://victoranhernandez.atlassian.net/browse/PDGLD-171) y [PDGLD-39](https://victoranhernandez.atlassian.net/browse/PDGLD-39), sin comentarios al consultarlos. La usuaria aprobó el diseño el 02/12/2026, incluido el botón único de descarga. Tras la aprobación visual y la instrucción posterior de completar la entrega, se prepara la publicación en un PR en borrador con CI. La solicitud de revisión al equipo y el merge siguen pendientes. La aprobación visual no sustituye los acuerdos de servidor con Víctor.
 
 ## Acuerdos comprobados y decisiones pendientes
 
