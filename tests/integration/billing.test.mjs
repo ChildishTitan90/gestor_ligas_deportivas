@@ -10,6 +10,7 @@ import { getPrisma } from '../../src/server/db/prisma.ts';
 import { assertPermission, resolveAuthorizationContext } from '../../src/server/auth/authorization.ts';
 import { billingAutomationCases } from './billing-automation.mjs';
 import { automationSettingsJourney } from '../e2e/billing-automation-journey.mjs';
+import { billingFineCases } from './billing-fines.mjs';
 
 test('PDGLD-176 HTTP, sesión, PostgreSQL y RLS reales', { timeout: 540000 }, async t => {
   assert.equal(process.env.BILLING_ISOLATED, '1');
@@ -70,7 +71,7 @@ test('PDGLD-176 HTTP, sesión, PostgreSQL y RLS reales', { timeout: 540000 }, as
   const confirmed = async command => { const response = await invoke(command); assert.equal(response.status, 'CONFIRMED'); return response.receipt; };
   let command, receipt, plan, generation;
   try {
-    await check('Perfil limitado con RLS, sin pagos, borrados, cambio de origen ni ledger', async () => {
+    await check('Perfil limitado con RLS, alta de pagos sin borrados, cambio de origen ni ledger', async () => {
       const { rows: [p] } = await runtime.query(`SELECT current_user role,
         row_security_active('sports_management.charges'::regclass) rls,
         has_column_privilege('sports_management.charges','amount','UPDATE') correction,
@@ -78,13 +79,17 @@ test('PDGLD-176 HTTP, sesión, PostgreSQL y RLS reales', { timeout: 540000 }, as
         has_any_column_privilege('sports_management.payments','INSERT') payments,
         has_table_privilege('sports_management.charges','DELETE') deletion,
         has_table_privilege('public._prisma_migrations','SELECT') ledger`);
-      assert.deepEqual(p, { role: 'gestor_ligas_preview', rls: true, correction: true, origin: false, payments: false, deletion: false, ledger: false });
+      assert.deepEqual(p, { role: 'gestor_ligas_preview', rls: true, correction: true, origin: false, payments: true, deletion: false, ledger: false });
       await assert.rejects(runtime.query('DELETE FROM sports_management.charges'), { code: '42501' });
     });
     await check('Recorrido Chrome real, cancelación, validación, teclado, foco, incertidumbre tras commit, corrección y semanal', async () => {
-      actions = await billingJourney(origin, fixture, db);
+      actions = await billingJourney(origin, fixture, db, { actionsOnly: process.env.BILLING_FINES_ONLY === '1' });
     });
     treasury = await login('treasury176'); delegate = await login('delegate176'); other = await login('other176'); guest = await login('guest176'); board = await login('board176');
+    if (process.env.BILLING_FINES_ONLY === '1') {
+      await check('PDGLD-27 → multas: productor, HTTP, PostgreSQL/RLS y Chrome reales', () => billingFineCases({ fixture, db, runtime, origin, invoke, treasury, delegate, other, guest, board }));
+      return;
+    }
     await check('Cargo válido nace pendiente con importe exacto y cero pagos', async () => {
       command = create(); receipt = await confirmed(command);
       const [row] = await q('SELECT amount::text,currency,version,voided_at FROM sports_management.charges WHERE id=$1', [receipt.chargeId]);
@@ -180,7 +185,9 @@ test('PDGLD-176 HTTP, sesión, PostgreSQL y RLS reales', { timeout: 540000 }, as
       assert.equal(history[0].previous_data.version, 1); assert.equal(history[0].new_data.version, 2);
     });
     await check('Pagos existentes bloquean corrección y saldo usa Decimal; no se borran movimientos', async () => {
-      await q("INSERT INTO sports_management.payments(charge_id,reference_number,amount,paid_at,method,recorded_by) VALUES($1,$2,'0.10',now(),'CASH',$3)", [receipt.chargeId, randomUUID(), fixture.users.treasury176]);
+      // Fixture SQL de PDGLD-77, no demuestra subida/validación privada de PDGLD-78.
+      const [{ id: proof }] = await q("INSERT INTO sports_management.files(storage_key,original_name,mime_type,size_bytes,uploaded_by) VALUES($1,'Fixture SQL','application/pdf',1,$2) RETURNING id", [`fixture176/${randomUUID()}`, fixture.users.treasury176]);
+      await q("INSERT INTO sports_management.payments(charge_id,reference_number,amount,paid_at,method,recorded_by,receipt_file_id) VALUES($1,$2,'0.10',now(),'CASH',$3,$4)", [receipt.chargeId, randomUUID(), fixture.users.treasury176, proof]);
       const balance = await readChargeBalanceForActor(fixture.users.delegate176, receipt.chargeId);
       assert.equal(balance.paid, '0.10'); assert.equal(balance.balance, '125.65');
       await rejected({ action: 'MODIFY', input: { operationId: randomUUID(), chargeId: receipt.chargeId, version: 2, amount: '9.00', dueOn: fixture.due, reason: 'Con pago asociado' } }, 'CHARGE_HAS_PAYMENTS');
@@ -212,6 +219,7 @@ test('PDGLD-176 HTTP, sesión, PostgreSQL y RLS reales', { timeout: 540000 }, as
         SELECT $1,$2,id,'50.00','WEEKLY',$3,$4,$5 FROM sports_management.charge_concepts WHERE code='FINE' RETURNING id`, [fixture.season, fixture.clubs[0], fixture.start, fixture.end, fixture.users.treasury176]);
       await rejected({ ...generation, input: { ...generation.input, operationId: randomUUID(), planId: legacy.id } }, 'RESOLUTION_UNAVAILABLE');
     });
+    await check('Multa de resolución emitida: integración real PDGLD-27, ámbito, precisión, concurrencia y rollback', () => billingFineCases({ fixture, db, runtime, origin, invoke, treasury, delegate, other, guest, board }));
     await check('Consulta privada, ID ajeno, filtros y consistencia listado/detalle/consumidores', async () => {
       const foreign = await confirmed(create({ concept: 'VENUE', recipient: { kind: 'CLUB', clubId: fixture.clubs[1] }, amount: '876.54' }));
       const html = async (path, cookie) => (await fetch(origin + path, { headers: { cookie }, redirect: 'manual' })).text();
@@ -288,6 +296,6 @@ test('PDGLD-176 HTTP, sesión, PostgreSQL y RLS reales', { timeout: 540000 }, as
     });
     mkdirSync(process.env.BILLING_EVIDENCE, { recursive: true });
     const [version] = await q('SHOW server_version');
-    writeFileSync(join(process.env.BILLING_EVIDENCE, 'results.json'), JSON.stringify({ ticket: 'PDGLD-176', postgres: version.server_version, passed: evidence, blocked: ['Multa desde resolución válida PDGLD-27: integración ausente'], transportFault: 'Respuesta real interrumpida después de commit; conciliada por intención', runtime: 'gestor_ligas_preview con RLS', at: new Date().toISOString() }, null, 2));
+    writeFileSync(join(process.env.BILLING_EVIDENCE, 'results.json'), JSON.stringify({ ticket: 'PDGLD-176', postgres: version.server_version, passed: evidence, blocked: ['Regularización de resoluciones antiguas sin referencia; ajuste de deudas por recurso PDGLD-88'], transportFault: 'Respuesta real interrumpida después de commit; conciliada por intención', runtime: 'gestor_ligas_preview con RLS', at: new Date().toISOString() }, null, 2));
   } finally { await getPrisma().$disconnect(); await runtime.end(); await db.end(); }
 });

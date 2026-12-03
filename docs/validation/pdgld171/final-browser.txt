@@ -2,7 +2,7 @@
 > gestor_ligas_deportivas@0.1.0 test:import-preview-isolated
 > node scripts/test-import-preview.mjs
 
-✔ PDGLD-171 · Next real, lectura local CSV/XLSX y conciliación sintética (39367.545416ms)
+✔ PDGLD-171 · Next real, lectura local CSV/XLSX y conciliación sintética (41644.795625ms)
 ℹ tests 1
 ℹ suites 0
 ℹ pass 1
@@ -10,4 +10,4 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 39583.700625
+ℹ duration_ms 41984.933333

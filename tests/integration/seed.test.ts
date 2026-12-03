@@ -71,8 +71,8 @@ async function snapshot(client: pg.Client): Promise<Snapshot> {
     WHERE table_schema = 'sports_management' AND table_type = 'BASE TABLE'
     ORDER BY table_name
   `);
-  assert.equal(tables.length, 114,
-    'La base debe conservar las 112 tablas integradas y las dos tablas privadas de segundo factor de PDGLD-33.');
+  assert.equal(tables.length, 116,
+    'La base debe conservar las 114 tablas integradas (incluidas las dos de PDGLD-78) y las dos tablas privadas de segundo factor de PDGLD-33.');
   assert.ok(tables.some(({ table_name }) => table_name === 'club_affiliation_categories'),
     'Debe existir la tabla de categorías de afiliación de PDGLD-57.');
   assert.ok(tables.some(({ table_name }) => table_name === 'team_enrollment_operations'),

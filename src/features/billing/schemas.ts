@@ -49,9 +49,15 @@ export const chargeCaptureSchema = z.strictObject({
   ...terms,
   recipientKind: z.enum(["CLUB", "TEAM"], { error: "Selecciona el tipo de destinatario." }),
   recipientId: z.uuid({ error: "Selecciona un destinatario." }),
-  concept: chargeConcept.refine(code => code !== "FINE", "La multa requiere una resolución oficial de PDGLD-27."),
+  concept: chargeConcept,
+  resolutionId: z.union([z.literal(""), z.uuid()]).optional(),
   frequency,
-}).refine(periodOrder, periodError);
+}).refine(periodOrder, periodError).superRefine((value, ctx) => {
+  if (value.concept === "FINE") {
+    if (!value.resolutionId) ctx.addIssue({ code: "custom", path: ["resolutionId"], message: "Selecciona una resolución de multa disponible para este destinatario." });
+    if (value.frequency !== "ONCE") ctx.addIssue({ code: "custom", path: ["frequency"], message: "Cada sanción genera un cargo único." });
+  }
+});
 
 export type ChargeCapture = z.output<typeof chargeCaptureSchema>;
 export type CreateCharge = z.output<typeof createChargeSchema>;

@@ -1,6 +1,6 @@
 # PDGLD-171 — Revisión personal de las vistas
 
-Inicio de la evidencia: 29/11/2026; actualización y aprobación visual: 02/12/2026. Rama: `feat/PDGLD-171-importacion-vista-previa`. Base actual revisada: develop `0c6e7ca` (incluye #75, #76 y #77). La usuaria aprobó el diseño, incluido el botón único de descarga; se preparó el commit local d73a712 y posteriormente indicó completar la entrega. Se publica un PR en borrador para comprobar CI. No se solicitó revisión al equipo ni se cambió Jira.
+Inicio de la evidencia: 29/11/2026; actualización y aprobación visual: 02/12/2026. Rama: `feat/PDGLD-171-importacion-vista-previa`. Base actual integrada: develop `541299a` (incluye #75, #76, #77 y pagos #78). La usuaria aprobó el diseño, incluido el botón único de descarga; se preparó el commit local d73a712 y posteriormente indicó completar la entrega. Se publica un PR en borrador para comprobar CI. No se solicitó revisión al equipo ni se cambió Jira.
 
 ## Abrir y recorrer
 
@@ -60,3 +60,9 @@ Comandos repetibles añadidos: `npm run test:import-preview` para contrato/parsi
 La instrucción posterior de la usuaria autoriza preparar la publicación. Se añade ejecución al CI de `test:import-preview` y del nuevo `test:import-preview-isolated`: este último inicia y retira su propio servidor Next en loopback, sin BD ni credenciales habituales, y ejecuta Chrome sobre él. El contrato propuesto también rechaza mapeos incompletos, duplicados o de campos ajenos. La evidencia final corresponde a 18 pruebas unitarias y a la ejecución aislada; los 17 casos anteriores se conservan como registro histórico.
 
 [Pasos concretos de cierre](pdgld171-closeout.md). La revisión independiente, aceptación técnica, merge y transiciones Jira siguen pendientes de las personas responsables. Los pendientes documentados/protegidos no se presentan como acuerdos confirmados ni como motivo para implementar PDGLD-172 dentro de esta subtarea.
+
+## Corrección del primer CI e integración de pagos
+
+El [primer CI](https://github.com/ChildishTitan90/gestor_ligas_deportivas/actions/runs/46991748750) detectó que el controlador de Chrome intentaba enfocar el selector de formato antes de abrirse el diálogo y recibir su foco inicial. Se añadió una espera observable del diálogo y de su foco seguro antes de interactuar con descarga, confirmación y descarte; no se cambia el producto ni se omite ninguna aserción.
+
+También se integró develop 541299a (PR #78), conservando pagos, esquema/migraciones, navegación, permisos y CI. El único conflicto documental se resolvió conservando ambos registros de refinamiento. El árbol integrado pasó las 18 pruebas de importación/monitor, el recorrido aislado de Chrome, 104 controles del pipeline, typecheck y Prisma validate. Lint conserva las 20 advertencias de disciplina, sin errores. La comparación final con develop no modifica las migraciones compartidas. Los resultados remotos del SHA final están en el PR #79.

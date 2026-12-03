@@ -27,6 +27,7 @@ export const PERMISSION_MODULES = [
   "match-reports",
   "discipline",
   "billing",
+  "payment-submissions",
   "refereeing",
   "portal",
   "users",
@@ -160,9 +161,14 @@ export const INITIAL_PERMISSION_GRANTS = [
   { roleCode: "CLUB_DELEGATE", module: "discipline", action: "READ", contextOnly: true, ersReference: "RF22, PDF p. 41, Disciplina, recursos, bajas (RF06, RF14, RF10), CLUB_DELEGATE: C R*; leyenda * p. 40 y RF22.5" },
   { roleCode: "PLAYER", module: "discipline", action: "READ", contextOnly: true, ersReference: "RF22, PDF p. 41, Disciplina, recursos, bajas (RF06, RF14, RF10), PLAYER: R*; leyenda * p. 40 y RF22.5" },
   // Cobranza (RF12).
+  // Extensión PDGLD-78 autorizada por Víctor: presentación y revisión; no amplía billing CRU.
+  { roleCode: "CLUB_DELEGATE", module: "payment-submissions", action: "CREATE", contextOnly: true, ersReference: "PDGLD-78 acuerdo 29/11/2026: presentar comprobante propio" },
+  { roleCode: "CLUB_DELEGATE", module: "payment-submissions", action: "READ", contextOnly: true, ersReference: "PDGLD-78 acuerdo 29/11/2026: consultar envíos propios del club" },
+  { roleCode: "TREASURER", module: "payment-submissions", action: "READ", contextOnly: false, ersReference: "PDGLD-78 corrección 29/11/2026: Tesorería consulta la bandeja de comprobantes" },
+  { roleCode: "TREASURER", module: "payment-submissions", action: "APPROVE", contextOnly: false, ersReference: "PDGLD-78 corrección 29/11/2026: Tesorería revisa y aplica la transferencia presentada" },
   { roleCode: "SUPERADMIN", module: "billing", action: "READ", contextOnly: false, ersReference: "RF22, PDF p. 41, Cobranza (RF12), SUPERADMIN: R" },
   { roleCode: "EXECUTIVE_PRESIDENT", module: "billing", action: "READ", contextOnly: false, ersReference: "RF22, PDF p. 41, Cobranza (RF12), EXECUTIVE_PRESIDENT: R" },
-  { roleCode: "SECRETARY", module: "billing", action: "READ", contextOnly: false, ersReference: "RF22, PDF p. 41, Cobranza (RF12), SECRETARY: R" },
+  // Corrección explícita de Víctor 29/11/2026: Secretaría no consulta ni gestiona cargos.
   { roleCode: "TREASURER", module: "billing", action: "CREATE", contextOnly: false, ersReference: "RF22, PDF p. 41, Cobranza (RF12), TREASURER: CRU" },
   { roleCode: "TREASURER", module: "billing", action: "READ", contextOnly: false, ersReference: "RF22, PDF p. 41, Cobranza (RF12), TREASURER: CRU" },
   { roleCode: "TREASURER", module: "billing", action: "UPDATE", contextOnly: false, ersReference: "RF22, PDF p. 41, Cobranza (RF12), TREASURER: CRU" },

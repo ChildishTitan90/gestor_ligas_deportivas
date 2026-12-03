@@ -13,18 +13,27 @@ test('PDGLD-27: resolución y anexos usan permisos mínimos del backend Preview'
   assert.equal(runtimePrivileges.remove.includes('disciplinary_rulings'), false);
 });
 
-test('PDGLD-77: mandatos solo de lectura/alta y origen de cargos inmutable; sin pagos', () => {
+test('PDGLD-77: mandatos solo de lectura/alta y origen de cargos inmutable', () => {
   assert.ok(runtimePrivileges.read.includes('billing_automation_policies'));
   assert.ok(runtimePrivileges.insert.billing_automation_policies.includes('request_hash'));
   assert.equal(runtimePrivileges.update.billing_automation_policies, undefined);
   assert.equal(runtimePrivileges.remove.includes('billing_automation_policies'), false);
   assert.ok(runtimePrivileges.insert.charges.includes('automation_source'));
   assert.ok(runtimePrivileges.insert.charges.includes('automation_policy_id'));
+  assert.ok(runtimePrivileges.insert.charges.includes('sanction_id'));
   assert.deepEqual(runtimePrivileges.update.charges, ['amount', 'due_on', 'version']);
-  assert.equal(runtimePrivileges.insert.payments, undefined);
   assert.deepEqual(runtimePrivileges.insert.matches, ['season_id','group_id','matchday_id','number','home_team_id','away_team_id','venue_id','starts_at','ends_at','reserved_until','status_id','schedule_proposal_id','stage_id']);
   // La fase se fija al crear el partido; no puede modificarse después.
   assert.equal(runtimePrivileges.update.matches.includes('stage_id'), false);
+});
+
+test('PDGLD-178: el backend agrega movimientos y reversiones sin poder reescribirlos', () => {
+  assert.deepEqual(runtimePrivileges.insert.payments, ['id','charge_id','reference_number','amount','paid_at','method','receipt_file_id','recorded_by','external_reference','replaces_payment_id','created_at']);
+  assert.deepEqual(runtimePrivileges.insert.payment_voids, ['id','payment_id','reason','authorized_by','created_at']);
+  for (const table of ['payments', 'payment_voids']) {
+    assert.equal(runtimePrivileges.update[table], undefined);
+    assert.equal(runtimePrivileges.remove.includes(table), false);
+  }
 });
 
 test('PDGLD-107: Preview puede insertar cargo y vigencia, sin editar ni eliminar asignaciones', () => {

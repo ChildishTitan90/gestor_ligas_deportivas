@@ -7,11 +7,23 @@ import { FormDialog } from "./form-dialog";
 export type DocumentPreviewRequest = { label: string; path: string; body: Record<string, unknown> };
 const access = z.object({ downloadUrl: z.string().url(), expiresInSeconds: z.number().int().positive().max(3600), mimeType: z.enum(["image/png", "image/jpeg", "application/pdf"]) });
 type Props = { actorId: string; request: DocumentPreviewRequest; onClose: () => void; onLoaded?: () => void };
+export function PrivateDocumentMedia({ url, mimeType, label, onError }: {
+  url: string; mimeType: string; label: string; onError: () => void;
+}) {
+  const [zoom, setZoom] = useState(false);
+  return mimeType === "application/pdf" ? <>
+    <p className="text-sm text-muted">Documento PDF. Usa el visor para recorrer sus páginas. Si tu navegador no lo admite, prueba desde otro navegador compatible.</p>
+    <iframe title={`Documento PDF: ${label}`} referrerPolicy="no-referrer" src={`${url}#toolbar=0`} onError={onError} className="h-[60dvh] w-full rounded-xl border border-border bg-white" />
+  </> : <>
+    <button type="button" aria-pressed={zoom} className="min-h-12 rounded-xl border border-border px-4 py-3 font-semibold" onClick={() => setZoom(v => !v)}>{zoom ? "Ajustar a la pantalla" : "Ampliar imagen"}</button>
+    <div className="max-h-[60dvh] overflow-auto rounded-xl border border-border bg-background"><img src={url} alt={label} referrerPolicy="no-referrer" onError={onError} className={zoom ? "block max-w-none" : "block max-h-[60dvh] w-full object-contain"} /></div>
+  </>;
+}
 export function PrivateDocumentPreview(props: Props) {
   return <PreviewContent key={`${props.actorId}:${props.request.path}:${JSON.stringify(props.request.body)}`} {...props} />;
 }
 function PreviewContent({ actorId, request, onClose, onLoaded }: Props) {
-  const [view, setView] = useState<{ url: string; mime: string } | null>(null), [state, setState] = useState("LOADING"), [zoom, setZoom] = useState(false);
+  const [view, setView] = useState<{ url: string; mime: string } | null>(null), [state, setState] = useState("LOADING");
   useEffect(() => {
     const abort = new AbortController(); let objectUrl: string | null = null, timer: ReturnType<typeof setTimeout> | undefined, cancelled = false;
     const clear = () => { if (objectUrl) { URL.revokeObjectURL(objectUrl); objectUrl = null; } };
@@ -38,7 +50,7 @@ function PreviewContent({ actorId, request, onClose, onLoaded }: Props) {
       {state === "LOADING" && <p role="status">Autorizando y cargando el documento…</p>}
       {state === "ERROR" && <p role="alert">No se pudo mostrar este archivo o tu acceso ya no está disponible. Cierra la vista y vuelve a consultarlo.</p>}
       {state === "EXPIRED" && <p role="status">El acceso temporal venció. Cierra y vuelve a consultar el documento para autorizar otro acceso.</p>}
-      {view && <>{view.mime === "application/pdf" ? <><p className="text-sm text-muted">Documento PDF. Usa el visor para recorrer sus páginas. Si tu navegador no lo admite, prueba desde otro navegador compatible.</p><iframe title={`Documento PDF: ${request.label}`} referrerPolicy="no-referrer" src={`${view.url}#toolbar=0`} className="h-[60dvh] w-full rounded-xl border border-border bg-white" /></> : <><button type="button" aria-pressed={zoom} className="min-h-12 rounded-xl border border-border px-4 py-3 font-semibold" onClick={() => setZoom(v => !v)}>{zoom ? "Ajustar a la pantalla" : "Ampliar imagen"}</button><div className="max-h-[60dvh] overflow-auto rounded-xl border border-border bg-background"><img src={view.url} alt={request.label} referrerPolicy="no-referrer" onError={() => { setView(null); setState("ERROR"); }} className={zoom ? "block max-w-none" : "block max-h-[60dvh] w-full object-contain"} /></div></>}
+      {view && <><PrivateDocumentMedia key={view.url} url={view.url} mimeType={view.mime} label={request.label} onError={() => { setView(null); setState("ERROR"); }} />
         <p className="text-sm leading-6 text-muted">Al cerrar o vencer el acceso se retira esta copia de la vista. No compartas capturas ni datos del documento.</p></>}
     </div>
   </FormDialog>;

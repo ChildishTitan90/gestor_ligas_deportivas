@@ -39,11 +39,25 @@ export async function insertAutomaticCharges(tx: Prisma.TransactionClient, actor
 export async function insertCharge(tx: Prisma.TransactionClient, actorId: string, data: {
   season_id: string; club_id: string | null; season_team_id: string | null; charge_concept_id: string;
   amount: Prisma.Decimal; due_on: Date; period_start_date: Date; period_end_date: Date; billing_plan_id?: string;
-  automation_source?: string; automation_policy_id?: string;
+  automation_source?: string; automation_policy_id?: string; sanction_id?: string;
 }) {
   const issued = await billingToday(tx);
   if (data.due_on < billingDate(issued)) throw new BillingError("INVALID_DUE_DATE");
   await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${"charge:" + data.season_id + ":" + (data.club_id ?? data.season_team_id)},0))::text`;
+  if (data.sanction_id) {
+    const existing = await tx.charges.findUnique({ where: { sanction_id: data.sanction_id } });
+    if (existing) {
+      if (existing.voided_at || existing.season_id !== data.season_id || existing.club_id !== data.club_id
+        || existing.season_team_id !== data.season_team_id || existing.charge_concept_id !== data.charge_concept_id
+        || !existing.amount.equals(data.amount) || existing.due_on.getTime() !== data.due_on.getTime()
+        || existing.period_start_date.getTime() !== data.period_start_date.getTime() || existing.period_end_date.getTime() !== data.period_end_date.getTime())
+        throw new BillingError("FINE_ALREADY_CHARGED");
+      return { chargeId: existing.id, version: existing.version, existing: true };
+    }
+    // Las multas distintas no comparten identidad de negocio aunque coincida su periodo.
+    const row = await tx.charges.create({ data: { ...data, currency: "MXN", issued_on: billingDate(issued), created_by: actorId }, select: { id: true, version: true } });
+    return { chargeId: row.id, version: row.version, existing: false };
+  }
   // Un origen ya emitido conserva también sus correcciones posteriores.
   if (data.automation_source) {
     const origin = await tx.charges.findUnique({ where: { automation_source: data.automation_source } });
@@ -52,6 +66,7 @@ export async function insertCharge(tx: Prisma.TransactionClient, actorId: string
   const prior = await tx.charges.findFirst({ where: {
     season_id: data.season_id, club_id: data.club_id, season_team_id: data.season_team_id,
     charge_concept_id: data.charge_concept_id, period_start_date: data.period_start_date, period_end_date: data.period_end_date,
+    sanction_id: null,
   } });
   if (prior) {
     if (prior.voided_at || !prior.amount.equals(data.amount) || prior.due_on.getTime() !== data.due_on.getTime()

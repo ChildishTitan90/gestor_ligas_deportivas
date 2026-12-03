@@ -19,6 +19,7 @@ test('PDGLD-171 · Next real, lectura local CSV/XLSX y conciliación sintética'
  const evaluate=chrome.evaluate;
  async function wait(expression,message){for(let i=0;i<400;i++){if(await evaluate(expression))return;await delay(75);}throw Error(message+'; '+await evaluate("JSON.stringify({headings:Array.from(document.querySelectorAll('h2')).map(n=>n.textContent),focus:document.activeElement?.textContent?.slice(0,80),alert:document.querySelector('[role=alert]')?.textContent})"));}
  async function key(key,code=key,n=key==='Enter'?13:key==='Tab'?9:key==='Escape'?27:40){await chrome.command('Input.dispatchKeyEvent',{type:'keyDown',key,code,windowsVirtualKeyCode:n,...(key==='Enter'?{text:'\r'}:{})});await chrome.command('Input.dispatchKeyEvent',{type:'keyUp',key,code,windowsVirtualKeyCode:n});}
+ async function dialogReady(title){await wait(`(()=>{const d=document.querySelector('dialog[open]');return d?.querySelector('h2')?.textContent===${JSON.stringify(title)} && document.activeElement===d.querySelector('[data-dialog-initial]');})()`,'Diálogo sin foco inicial: '+title);}
  async function action(text){await evaluate(`(()=>{const b=Array.from(document.querySelectorAll('button')).find(n=>n.textContent.trim()===${JSON.stringify(text)});if(!b||b.disabled)throw Error('Acción no disponible');b.focus()})()`);await key('Enter');}
  async function select(id,value){await evaluate(`document.getElementById(${JSON.stringify(id)}).focus()`);await key('Enter');await wait("!!document.querySelector('[role=listbox]')",'No abrió selector');await evaluate(`(()=>{const n=Array.from(document.querySelectorAll('[role=option]')).find(n=>n.textContent.includes(${JSON.stringify(value)}));if(!n)throw Error('Opción no disponible');n.click()})()`);}
  async function capture(stage){for(const width of [390,1280])for(const theme of ['light','dark']){
@@ -26,17 +27,17 @@ test('PDGLD-171 · Next real, lectura local CSV/XLSX y conciliación sintética'
   assert.equal(await evaluate(`document.documentElement.scrollWidth<=${width}`),true,'Desborde '+stage+' '+width);
   if(evidence){await evaluate("(()=>{if(!document.querySelector('#evidence-style')){const s=document.createElement('style');s.id='evidence-style';s.textContent='nextjs-portal{display:none!important}';document.head.appendChild(s)}})()");await mkdir(evidence,{recursive:true});const shot=await chrome.command('Page.captureScreenshot',{format:'png',captureBeyondViewport:true});await writeFile(resolve(evidence,stage+'-'+width+'-'+theme+'.png'),Buffer.from(shot.data,'base64'));}
  }}
- async function reset(){await action('Preparar otro archivo');await wait("!!document.querySelector('dialog[open]') && document.activeElement?.textContent.trim()==='Conservar captura'",'Sin descarte con foco inicial');await action('Descartar y cambiar archivo');await wait("!!document.querySelector('#import-file')",'No reinició');}
+ async function reset(){await action('Preparar otro archivo');await dialogReady('¿Cambiar de archivo?');await action('Descartar y cambiar archivo');await wait("!!document.querySelector('#import-file')",'No reinició');}
  async function upload(path){const dom=await chrome.command('DOM.getDocument');const {nodeId}=await chrome.command('DOM.querySelector',{nodeId:dom.root.nodeId,selector:'#import-file'});await chrome.command('DOM.setFileInputFiles',{nodeId,files:[resolve(path)]});}
  try{
   await wait("!!document.querySelector('#import-file')",'Vista no disponible');
   await capture('archivo');
-  await action('Descargar archivo de prueba');await wait("!!document.querySelector('dialog[open]')",'Sin opciones de descarga');
+  await action('Descargar archivo de prueba');await dialogReady('Descargar archivo de prueba');
   assert.equal(await evaluate("Array.from(document.querySelectorAll('dialog[open] button')).find(n=>n.textContent.trim()==='Descargar').disabled"),true);
   await capture('descarga-formato');await key('Escape');await wait("!document.querySelector('dialog[open]')",'Escape no cerró descarga');
   assert.equal(await evaluate('document.activeElement.textContent.trim()'),'Descargar archivo de prueba');
   for(const format of ['CSV','XLSX']){
-   await action('Descargar archivo de prueba');await select('download-format',format);await action('Descargar');await wait("!document.querySelector('dialog[open]')",'Descarga no cierra diálogo');
+   await action('Descargar archivo de prueba');await dialogReady('Descargar archivo de prueba');await select('download-format',format);await action('Descargar');await wait("!document.querySelector('dialog[open]')",'Descarga no cierra diálogo');
    const name='clubes-sinteticos.'+format.toLowerCase();let actual;
    for(let n=0;n<100;n++){try{actual=await readFile(resolve(downloads,name));break;}catch{await delay(50);}}
    assert.ok(actual,'No se descargó '+format);assert.deepEqual(actual,await readFile(resolve('public/examples/imports',name)),'Contenido incorrecto '+format);
@@ -63,9 +64,9 @@ test('PDGLD-171 · Next real, lectura local CSV/XLSX y conciliación sintética'
   await evaluate("document.querySelector('article summary').focus()");await key('Enter');assert.equal(await evaluate("document.querySelector('article details').open"),true);
   await action('Seleccionar listas para revisar (1)');await action('Revisar resumen');await wait("Array.from(document.querySelectorAll('h2')).some(n=>n.textContent==='Resumen de la revisión')",'Falta resumen');
   assert.equal(await evaluate("document.body.textContent.includes('Filas originales seleccionadas: 3.')"),true);await capture('resumen');
-  await action('Simular confirmación');await wait("!!document.querySelector('dialog[open]')",'No abrió confirmación');assert.equal(await evaluate("document.querySelector('dialog[open]').contains(document.activeElement)"),true);await capture('confirmacion');
+  await action('Simular confirmación');await dialogReady('Confirmar selección simulada');assert.equal(await evaluate("document.querySelector('dialog[open]').contains(document.activeElement)"),true);await capture('confirmacion');
   await key('Escape');await wait("!document.querySelector('dialog[open]')",'Escape no cerró');assert.equal(await evaluate('document.activeElement.textContent.trim()'),'Simular confirmación');
-  await action('Simular confirmación');await evaluate("document.querySelector('dialog[open] input[type=checkbox]').click()");await action('Confirmar simulación');await wait("document.body.textContent.includes('Selección confirmada en la simulación')",'Falta resultado explícito');
+  await action('Simular confirmación');await dialogReady('Confirmar selección simulada');await evaluate("document.querySelector('dialog[open] input[type=checkbox]').click()");await action('Confirmar simulación');await wait("document.body.textContent.includes('Selección confirmada en la simulación')",'Falta resultado explícito');
   await action('Volver a las filas');await action('Revisar resumen');assert.equal(await evaluate("document.body.textContent.includes('Selección confirmada en la simulación')"),true,'Resumen no recuperable');
   await action('Volver a las filas');await evaluate("document.querySelector('article input:not(:disabled)').click()");await evaluate("document.querySelector('article input:not(:disabled)').click()");await action('Revisar resumen');assert.equal(await evaluate("document.body.textContent.includes('Selección confirmada en la simulación')"),false,'Cambiar selección conserva un acuse obsoleto');
   await reset();await upload('public/examples/imports/clubes-sinteticos.xlsx');await wait("!!document.querySelector('#map-reference')",'XLSX no abrió mapeo');await action('Preparar vista previa');await wait("document.querySelectorAll('article').length===7",'XLSX no produce las mismas filas');await action('Seleccionar listas para revisar (1)');await action('Revisar resumen');await reset();
@@ -77,13 +78,13 @@ test('PDGLD-171 · Next real, lectura local CSV/XLSX y conciliación sintética'
   // Archivo malformado: evento de carga sintético, mismo lector real.
   for(const [name,text] of [['vacio.csv',''],['roto.csv','referencia,nombre\n"incompleto'],['enganoso.xlsx','no es zip'],['formula.csv','referencia,nombre\nABC,=1+1']]){
    await evaluate(`(()=>{const dt=new DataTransfer();dt.items.add(new File([${JSON.stringify(text)}],${JSON.stringify(name)}));const f=document.querySelector('#import-file');f.files=dt.files;f.dispatchEvent(new Event('change',{bubbles:true}));})()`);
-   if(name==='formula.csv'){await wait("!!document.querySelector('#map-reference')",'Falta fórmula CSV');await action('Preparar vista previa');await wait("!!document.querySelector('article')",'Sin vista fórmula');assert.equal(await evaluate("document.querySelector('article').textContent.includes('Con errores')"),true);await action('Ajustar columnas');await action('Cambiar archivo');await action('Descartar y cambiar archivo');}
+   if(name==='formula.csv'){await wait("!!document.querySelector('#map-reference')",'Falta fórmula CSV');await action('Preparar vista previa');await wait("!!document.querySelector('article')",'Sin vista fórmula');assert.equal(await evaluate("document.querySelector('article').textContent.includes('Con errores')"),true);await action('Ajustar columnas');await action('Cambiar archivo');await dialogReady('¿Cambiar de archivo?');await action('Descartar y cambiar archivo');}
    else {await wait("!!document.querySelector('[role=alert]')",'Archivo inválido no rechazado');assert.equal(await evaluate("document.activeElement.getAttribute('role')"),'alert');}
   }
   for(const [label,dependent] of [['Equipos','import-category'],['Jugadores','import-category'],['Canchas',null],['Artículos','import-rule']]){
    await select('import-entity',label);
    if(dependent){assert.equal(await evaluate("document.querySelector('#import-file').disabled"),true,'Contexto dependiente no bloquea carga');await select(dependent,dependent==='import-rule'?'Reglamento':'Libre');}
-   await action('Usar ejemplo sintético');await wait("!!document.querySelector('#map-reference')",'Sin mapeo '+label);await action('Preparar vista previa');await wait("document.querySelectorAll('article').length===7",'Sin vista por entidad '+label);await action('Ajustar columnas');await action('Cambiar archivo');await action('Descartar y cambiar archivo');
+   await action('Usar ejemplo sintético');await wait("!!document.querySelector('#map-reference')",'Sin mapeo '+label);await action('Preparar vista previa');await wait("document.querySelectorAll('article').length===7",'Sin vista por entidad '+label);await action('Ajustar columnas');await action('Cambiar archivo');await dialogReady('¿Cambiar de archivo?');await action('Descartar y cambiar archivo');
   }
   await evaluate("document.querySelector('aside details summary').click()");
   for(const [label,text,stage] of [['Carga en curso','Cargando opciones','carga'],['Sin contexto','No hay temporadas','vacio'],['Error de consulta','No pudimos cargar','error'],['Acceso denegado','No tienes acceso','denegado']]){

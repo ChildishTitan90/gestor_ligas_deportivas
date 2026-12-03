@@ -26,6 +26,7 @@ export default async function ChargeListPage({ searchParams }: { searchParams: P
           back={{ href: "/access", label: "Volver al panel" }} context={context} />
       </div>
       {canCreate && <div className="flex flex-wrap gap-3 sm:mt-[3.125rem]">
+        <ActionLink variant="secondary" href={`${chargesPath}/bank-account`}>Cuenta receptora</ActionLink>
         <ActionLink variant="secondary" href={`${chargesPath}/automation`}>Cargos automáticos</ActionLink>
         <ActionLink href={chargesUrl(`${chargesPath}/new`, filters)}>Nuevo cargo</ActionLink>
       </div>}

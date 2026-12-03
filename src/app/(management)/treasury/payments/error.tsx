@@ -1,0 +1,2 @@
+"use client";
+export default function PaymentInboxError({reset}:{reset:()=>void}){return <section className="space-y-3 p-5 text-primary"><h1 className="text-xl font-semibold">No se pudo cargar la revisión de pagos</h1><p role="alert">No inicies otra decisión si una revisión quedó sin acuse. Recupera el listado para consultar el resultado oficial.</p><button type="button" className="primary-action min-h-12 rounded-xl px-5" onClick={reset}>Reintentar consulta</button></section>;}

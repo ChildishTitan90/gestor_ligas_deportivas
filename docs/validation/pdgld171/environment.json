@@ -1,7 +1,7 @@
 {
   "date": "2026-12-02",
   "branch": "feat/PDGLD-171-importacion-vista-previa",
-  "base_sha": "0c6e7ca80a6253eab6690d2c618e0680a3962386",
+  "base_sha": "541299aef3f9ab0f5425bf169ea11d00c58093cc",
   "status": "diseño aprobado; entrega para PR en borrador y CI, revisión humana y merge pendientes",
   "url": "http://127.0.0.1:3171/dev/imports",
   "database_used": false,
@@ -17,9 +17,9 @@
     "src/features/imports/preview.ts": "c6da38dfc9b61d2e3fcfc8d5b63082d39d12a3555ee41be8eda3bb0eb045bb1a",
     "src/features/imports/schemas.ts": "fb096360b2479c1ad646a0783e55d370c37d7db57bb392fa18911f1f959dffb9",
     "src/lib/development-preview.ts": "03bf08f2fa9d75b38849606a3ad820bc52652b245a2cddde32ff8e50fd00ddab",
-    "tests/e2e/import-preview.test.mjs": "13f7650d59ef7c5b10e4ecb8ede74795af944553a5cf25ce2f106c7aa7865a28",
+    "tests/e2e/import-preview.test.mjs": "961dfcf84c8e153fa42370d7796de0aed9ed9f302c4907f547fb9b8cb4ecb387",
     "scripts/test-import-preview.mjs": "450632b587495aa2b72ed53308bd6b5b59b2fa6a28f97bda253fd5a7fe93bcaa",
-    ".github/workflows/ci-cd.yml": "82b81e00fcc1edea088a27a9677c79c04af101ad91c9e3badabff29233fa0aeb"
+    ".github/workflows/ci-cd.yml": "fe206484c0dda1eae14ce2ffe900d0bbcec6d71785ee5482d3f8845b182ad2b1"
   },
   "design_approved": "2026-12-02",
   "unit": {
@@ -30,5 +30,10 @@
     "pass": 1,
     "fail": 0,
     "database_used": false
+  },
+  "develop_integrated": "541299aef3f9ab0f5425bf169ea11d00c58093cc",
+  "pipeline_controls": {
+    "pass": 104,
+    "fail": 0
   }
 }

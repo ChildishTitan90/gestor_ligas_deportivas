@@ -2,24 +2,24 @@
 > gestor_ligas_deportivas@0.1.0 test:import-preview
 > node --import tsx --test src/features/imports/preview.test.ts src/features/auth/components/session-activity.test.mjs
 
-✔ guarda exacta: development permite solo la ruta de preview (0.746167ms)
-✔ entrar limpia listeners y ambos temporizadores; salir reinicia la consulta y listeners (73.1115ms)
-✔ navegar con sesión pendiente la aborta y no programa reintentos en preview (22.746916ms)
-✔ también cancela CSRF pendiente y no envía actividad después de navegar (16.635375ms)
-✔ producción y test no omiten el monitor al visitar la misma ruta (25.144042ms)
-✔ revocar la sesión conserva el resultado público de confirmación; gestión sigue redirigiendo (20.067209ms)
-✔ vencer la sesión en captura permite reautenticar sin abandonar el borrador (20.887375ms)
-✔ otra cuenta tras vencer la sesión retira la captura anterior de la pantalla (22.328583ms)
-✔ MFA conserva solo el acuse de entrega única tras revocación; las demás pantallas siguen redirigiendo (44.803625ms)
-✔ PDGLD-171: solo la vista local exacta evita actividad; producción y otras rutas conservan sesión (21.756709ms)
-✔ CSV conserva comillas, saltos y valores originales; normaliza sin alterar el archivo (2.554333ms)
-✔ duplicados bloquea todas las apariciones; ambigüedad no fusiona ni se marca lista (2.201291ms)
-✔ CSV vacío, malformado, extensión engañosa, exceso y encabezados duplicados no producen vista (0.736542ms)
-✔ mapeo ausente o reutilizado bloquea la generación; fórmulas se tratan como errores (0.320291ms)
-✔ referencias de equipo/club ajenas al catálogo sintético no pasan a listas (0.1735ms)
-✔ filas vacías no cambian la referencia a la fila original (0.153375ms)
-✔ contrato de confirmación rechaza filas repetidas, campos ajenos y selección vacía (147.976625ms)
-✔ contrato de vista previa exige mapeo completo, exclusivo y contexto dependiente (1.917167ms)
+✔ guarda exacta: development permite solo la ruta de preview (0.76425ms)
+✔ entrar limpia listeners y ambos temporizadores; salir reinicia la consulta y listeners (107.266541ms)
+✔ navegar con sesión pendiente la aborta y no programa reintentos en preview (23.549958ms)
+✔ también cancela CSRF pendiente y no envía actividad después de navegar (26.461042ms)
+✔ producción y test no omiten el monitor al visitar la misma ruta (40.077125ms)
+✔ revocar la sesión conserva el resultado público de confirmación; gestión sigue redirigiendo (37.475458ms)
+✔ vencer la sesión en captura permite reautenticar sin abandonar el borrador (39.221958ms)
+✔ otra cuenta tras vencer la sesión retira la captura anterior de la pantalla (33.822375ms)
+✔ MFA conserva solo el acuse de entrega única tras revocación; las demás pantallas siguen redirigiendo (134.634416ms)
+✔ PDGLD-171: solo la vista local exacta evita actividad; producción y otras rutas conservan sesión (65.281625ms)
+✔ CSV conserva comillas, saltos y valores originales; normaliza sin alterar el archivo (2.417ms)
+✔ duplicados bloquea todas las apariciones; ambigüedad no fusiona ni se marca lista (1.042ms)
+✔ CSV vacío, malformado, extensión engañosa, exceso y encabezados duplicados no producen vista (0.882042ms)
+✔ mapeo ausente o reutilizado bloquea la generación; fórmulas se tratan como errores (0.27975ms)
+✔ referencias de equipo/club ajenas al catálogo sintético no pasan a listas (0.294417ms)
+✔ filas vacías no cambian la referencia a la fila original (0.27875ms)
+✔ contrato de confirmación rechaza filas repetidas, campos ajenos y selección vacía (133.561208ms)
+✔ contrato de vista previa exige mapeo completo, exclusivo y contexto dependiente (3.495875ms)
 ℹ tests 18
 ℹ suites 0
 ℹ pass 18
@@ -27,4 +27,4 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 1026.930834
+ℹ duration_ms 1407.313125
