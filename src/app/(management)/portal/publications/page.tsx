@@ -1,0 +1,33 @@
+import Link from "next/link";
+import { randomUUID } from "node:crypto";
+import { requireOperationalUser } from "@/server/auth/session";
+import { getPrisma } from "@/server/db/prisma";
+import { listMatchPublicationsForActor, listOfficialMatchesForPortal } from "@/features/public-portal/server/match-publications";
+import { changeMatchPublication, correctPublishedScore } from "./actions";
+
+export const dynamic = "force-dynamic";
+
+const messages: Record<string, string> = {
+  saved: "Cambio guardado.", invalid: "Elige una acción válida.", not_allowed: "No se pudo realizar la acción con tu permiso actual.",
+  "not-allowed": "No se pudo realizar la acción con tu permiso actual.", SOURCE_CHANGED: "El resultado oficial cambió. Prepara una versión nueva.",
+  APPROVAL_REQUIRED: "La presidencia debe aprobar esta versión antes de publicarla.", OFFICIAL_REPORT_REQUIRED: "El partido aún no tiene cédula y resultado oficiales.",
+  PENDING_PUBLICATION_EXISTS: "Ya existe una propuesta pendiente para este partido.",
+  corrected:"Resultado corregido y publicación actualizada.", STALE_RESULT:"El resultado cambió. Vuelve a cargar la página.",
+  CORRECTION_CONTEXT_INVALID:"Este partido no admite corrección.", CORRECTION_SOURCE_INVALID:"Solo se corrigen aquí resultados de cédulas confirmadas.",
+  RULES_NOT_APPROVED:"No se puede recalcular la tabla: revisa las reglas de la temporada.", SCORE_UNCHANGED:"El marcador es igual al oficial.",
+};
+
+export default async function MatchPublicationsPage({ searchParams }: { searchParams: Promise<{ result?: string }> }) {
+  const actor = await requireOperationalUser();
+  const [matches, publications] = await Promise.all([listOfficialMatchesForPortal(actor.id), listMatchPublicationsForActor(actor.id)]);
+  const secretaryRoles = await getPrisma().user_roles.findMany({where:{user_id:actor.id,roles:{code:"SECRETARY"},starts_at:{lte:new Date()},OR:[{ends_at:null},{ends_at:{gt:new Date()}}]},select:{league_id:true}});
+  const secretaryLeagues = new Set(secretaryRoles.flatMap(role=>role.league_id?[role.league_id]:[]));
+  const result = (await searchParams).result;
+  return <main className="mx-auto max-w-5xl space-y-8 px-5 py-8 sm:px-8">
+    <header><p className="text-sm text-muted">Portal público</p><h1 className="mt-2 text-3xl font-semibold text-primary">Publicar resultados</h1><p className="mt-3 max-w-2xl text-sm leading-6 text-muted">Prepara un partido finalizado, solicita la aprobación de presidencia y publícalo. El portal mostrará una copia de su marcador, cronología y alineación confirmadas.</p><Link href="/futbol" className="mt-3 inline-block text-sm font-semibold text-primary underline">Ver portal público</Link></header>
+    {result && messages[result] && <p role="status" className="rounded-xl border border-border bg-soft p-4 text-sm">{messages[result]}</p>}
+    <section className="rounded-2xl border border-border bg-surface p-5"><h2 className="text-xl font-semibold text-primary">Partidos listos para proponer</h2><p className="mt-2 text-sm text-muted">Solo aparecen los partidos con cédula confirmada.</p>{matches.length ? <ul className="mt-5 divide-y divide-border">{matches.map(match => <li key={match.id} className="flex flex-wrap items-center justify-between gap-3 py-4"><span><strong className="block">{match.home} vs. {match.away}</strong><span className="text-sm text-muted">{match.season} · Jornada {match.matchday}</span></span><form action={changeMatchPublication}><input type="hidden" name="id" value={match.id} /><button type="submit" name="action" value="propose" className="min-h-11 rounded-xl border border-border px-4 font-semibold text-primary">Preparar publicación</button></form></li>)}</ul> : <p className="mt-5 text-sm text-muted">No hay partidos finalizados disponibles para tu liga.</p>}</section>
+    <section className="rounded-2xl border border-border bg-surface p-5"><h2 className="text-xl font-semibold text-primary">Versiones preparadas</h2>{publications.length ? <ul className="mt-5 divide-y divide-border">{publications.map(publication => <li key={publication.id} className="flex flex-wrap items-center justify-between gap-3 py-4"><span><strong className="block">{publication.match.home} vs. {publication.match.away}</strong><span className="text-sm text-muted">{publication.status === "DRAFT" ? "Borrador" : publication.status === "REVIEW" ? "Aprobada para publicar" : publication.status === "PUBLISHED" ? "Publicada" : "Versión anterior"} · {publication.createdAt.slice(0, 10)}</span></span>{["DRAFT", "REVIEW"].includes(publication.status) && <form action={changeMatchPublication}><input type="hidden" name="id" value={publication.id} /><button type="submit" name="action" value={publication.status === "DRAFT" ? "approve" : "publish"} className="min-h-11 rounded-xl bg-action px-4 font-semibold text-on-action">{publication.status === "DRAFT" ? "Aprobar" : "Publicar"}</button></form>}</li>)}</ul> : <p className="mt-5 text-sm text-muted">Todavía no hay versiones preparadas.</p>}</section>
+    {secretaryLeagues.size>0 && <section className="rounded-2xl border border-border bg-surface p-5"><h2 className="text-xl font-semibold text-primary">Corregir marcador oficial</h2><p className="mt-2 text-sm text-muted">La cédula y sus incidencias quedan como registro original; la clasificación y el portal se actualizan juntos.</p><div className="mt-4 space-y-4">{publications.filter(p=>p.status==="PUBLISHED" && secretaryLeagues.has(p.leagueId)).map(p=><form key={p.id} action={correctPublishedScore} className="grid gap-3 rounded-xl border border-border p-4 sm:grid-cols-2"><strong className="sm:col-span-2">{p.match.home} vs. {p.match.away}</strong><input type="hidden" name="matchId" value={p.match.id}/><input type="hidden" name="operationId" value={randomUUID()}/><input type="hidden" name="expectedResultVersion" value={p.resultVersion}/><label className="text-sm">Goles local<input name="homeScore" type="number" min="0" max="99" required defaultValue={p.match.homeScore ?? undefined} className="mt-1 min-h-11 w-full rounded-lg border border-border bg-background px-3"/></label><label className="text-sm">Goles visitante<input name="awayScore" type="number" min="0" max="99" required defaultValue={p.match.awayScore ?? undefined} className="mt-1 min-h-11 w-full rounded-lg border border-border bg-background px-3"/></label><label className="text-sm sm:col-span-2">Motivo de la corrección<textarea name="reason" required minLength={10} maxLength={1000} className="mt-1 w-full rounded-lg border border-border bg-background p-3"/></label><button type="submit" className="min-h-11 rounded-xl bg-action px-4 font-semibold text-on-action sm:col-span-2">Confirmar corrección oficial</button></form>)}</div></section>}
+  </main>;
+}

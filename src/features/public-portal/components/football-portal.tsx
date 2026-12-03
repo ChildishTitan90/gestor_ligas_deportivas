@@ -1,47 +1,38 @@
-import { ArrowRight, CalendarDays, ClipboardList, Trophy } from "lucide-react";
+"use client";
+
+import { useMemo, useState } from "react";
+import { ArrowLeft, CalendarDays, ClipboardList, Trophy } from "lucide-react";
 import { ActionLink } from "@/components/ui/action-link";
+import { PublicLineup } from "./public-lineup";
 
-const sections = [
-  { id: "scheduled-matches", title: "Partidos programados", Icon: CalendarDays,
-    empty: "Todavía no hay partidos publicados.", detail: "Aquí podrás consultar las fechas, los horarios y las canchas que publique la liga." },
-  { id: "match-results", title: "Resultados", Icon: ClipboardList,
-    empty: "Todavía no hay resultados publicados.", detail: "Los marcadores estarán disponibles cuando la liga confirme su publicación." },
-  { id: "standings", title: "Tabla de posiciones", Icon: Trophy,
-    empty: "Todavía no hay una tabla de posiciones publicada.", detail: "La clasificación aparecerá cuando la liga publique la tabla oficial." },
-];
+export type PublicMatch = { id: string; category: string; round: string; home: string; away: string; date: string | null; venue: string | null; status: string; homeScore?: number | null; awayScore?: number | null; events?: { id: string; minute: number | null; label: string; team: string; player?: string }[]; lineups?: { home: string[]; away: string[] }; pitches?: { home: { formation: string | null; slots: { x: number; y: number; name: string; jersey: number | null }[] }; away: { formation: string | null; slots: { x: number; y: number; name: string; jersey: number | null }[] } } };
+export type PublicStanding = { position: number; team: string; pj: number; pg: number; pe: number; pp: number; gf: number; gc: number; dg: number; points: number };
+export type FootballPublication = { version: string; updatedAt: string; competition: string; season: string; matches: PublicMatch[]; standings: PublicStanding[] };
+type PortalState = { kind: "published"; data: FootballPublication } | { kind: "empty" | "error" | "denied" };
 
-/** Sin consultas privadas ni datos de ejemplo mientras no exista un contrato de publicación. */
-export function FootballPortal({ showSignIn }: { showSignIn: boolean }) {
-  return (
-    <>
-      <div className="max-w-2xl">
-        <p className="mb-5 flex items-center gap-3 text-xs font-semibold tracking-[0.15em] text-primary uppercase">
-          <span className="h-px w-8 bg-accent" aria-hidden="true" />Portal público · Fútbol
-        </p>
-        <h1 className="text-4xl leading-tight font-semibold tracking-tight text-primary sm:text-5xl">Nuestra liga, más cerca</h1>
-        <p className="mt-5 text-base leading-7 text-muted">Sigue el fútbol de la Liga Municipal de Morelia. Puedes consultar la información publicada sin iniciar sesión.</p>
-      </div>
+function formatDate(value: string) { const date = new Date(value); return Number.isNaN(date.valueOf()) ? value : new Intl.DateTimeFormat("es-MX", { dateStyle: "medium", timeStyle: "short", timeZone: "America/Mexico_City" }).format(date); }
 
-      <div className="mt-9 grid gap-5 lg:mt-12 lg:grid-cols-3">
-        {sections.map(({ id, title, Icon, empty, detail }) => (
-          <section key={id} aria-labelledby={`${id}-title`} className="rounded-3xl border border-border bg-surface p-6 sm:p-7">
-            <span className="mb-5 flex size-12 items-center justify-center rounded-2xl bg-soft text-primary"><Icon size={24} aria-hidden="true" /></span>
-            <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight text-primary">{title}</h2>
-            <div className="mt-5 border-t border-border pt-5">
-              <p className="text-sm font-medium leading-7">{empty}</p>
-              <p className="mt-2 text-sm leading-7 text-muted">{detail}</p>
-            </div>
-          </section>
-        ))}
-      </div>
+function EmptyState({ kind }: { kind: "empty" | "error" | "denied" }) {
+  const messages = {
+    empty: ["Todavía no hay información publicada", "La programación, los resultados y la tabla aparecerán cuando la liga los publique."],
+    error: ["No pudimos cargar la información", "Intenta de nuevo más tarde. No mostraremos datos cuya vigencia no podamos comprobar."],
+    denied: ["Información no disponible", "Esta publicación fue retirada o no está autorizada para consulta pública."],
+  }[kind];
+  return <section role={kind === "error" ? "alert" : "status"} className="rounded-3xl border border-border bg-surface px-6 py-12 text-center"><ClipboardList size={32} className="mx-auto text-muted" aria-hidden="true" /><h2 className="mt-5 text-xl font-semibold text-primary">{messages[0]}</h2><p className="mx-auto mt-3 max-w-lg text-sm leading-6 text-muted">{messages[1]}</p></section>;
+}
 
-      {showSignIn && <aside aria-labelledby="participation-title" className="mt-8 flex flex-col items-start gap-5 rounded-3xl border border-border px-6 py-7 sm:flex-row sm:items-center sm:justify-between sm:px-7">
-        <div>
-          <h2 id="participation-title" className="text-lg font-semibold text-primary">¿Formas parte de la liga?</h2>
-          <p className="mt-2 max-w-xl text-sm leading-7 text-muted">Inicia sesión para consultar las funciones autorizadas para tu cuenta.</p>
-        </div>
-        <ActionLink href="/login" variant="secondary" className="shrink-0">Iniciar sesión<ArrowRight size={16} aria-hidden="true" /></ActionLink>
-      </aside>}
-    </>
-  );
+export function FootballPortal({ showSignIn, state = { kind: "empty" } }: { showSignIn: boolean; state?: PortalState }) {
+  const [tab, setTab] = useState<"Partidos" | "Posiciones">("Partidos");
+  const [category, setCategory] = useState(""); const [team, setTeam] = useState(""); const [date, setDate] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [detailTab, setDetailTab] = useState<"Cronología" | "Alineaciones">("Cronología");
+  const data = state.kind === "published" ? state.data : null;
+  const categories = useMemo(() => [...new Set(data?.matches.map(match => match.category) ?? [])].sort(), [data]);
+  const teams = useMemo(() => [...new Set(data?.matches.flatMap(match => [match.home, match.away]) ?? [])].sort(), [data]);
+  const matches = data?.matches.filter(match => (!category || match.category === category) && (!team || match.home === team || match.away === team) && (!date || match.date?.slice(0, 10) === date)) ?? [];
+  const selected = data?.matches.find(match => match.id === selectedId);
+  return <>
+    <header className="mb-8 flex flex-wrap items-end justify-between gap-5"><div><p className="text-sm text-muted">Portal público de fútbol</p><h1 className="mt-2 text-3xl font-semibold tracking-tight text-primary sm:text-4xl">{data?.competition ?? "Fútbol"}</h1><p className="mt-2 text-sm text-muted">{data ? `${data.season} · Versión vigente ${data.version} · Actualizado ${formatDate(data.updatedAt)}` : "Partidos, resultados y posiciones oficiales"}</p></div>{showSignIn && <ActionLink href="/login" variant="secondary">Iniciar sesión</ActionLink>}</header>
+    {state.kind !== "published" ? <EmptyState kind={state.kind} /> : selected ? <section className="overflow-hidden rounded-3xl border border-border bg-surface"><div className="border-b border-border p-5 sm:p-8"><button type="button" onClick={() => setSelectedId(null)} className="mb-6 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-primary"><ArrowLeft size={16} />Volver a partidos</button><p className="text-sm text-muted">{selected.category} · {selected.round}</p><div className="mt-5 grid grid-cols-[1fr_auto_1fr] items-center gap-3 text-center"><h2 className="break-words text-lg font-semibold text-primary sm:text-2xl">{selected.home}</h2><span className="whitespace-nowrap text-2xl font-bold tabular-nums text-primary sm:text-4xl">{selected.homeScore != null && selected.awayScore != null ? `${selected.homeScore} – ${selected.awayScore}` : "vs."}</span><p className="break-words text-lg font-semibold text-primary sm:text-2xl">{selected.away}</p></div><p className="mt-5 text-center text-sm text-muted">{selected.status} · {selected.date ? formatDate(selected.date) : "Fecha pendiente"}{selected.venue ? ` · ${selected.venue}` : ""}</p></div><div role="tablist" aria-label="Detalle del partido" className="flex border-b border-border">{(["Cronología", "Alineaciones"] as const).map(value => <button key={value} type="button" role="tab" aria-selected={detailTab === value} onClick={() => setDetailTab(value)} className={`min-h-12 flex-1 border-b-2 px-3 text-sm font-semibold ${detailTab === value ? "border-accent text-primary" : "border-transparent text-muted"}`}>{value}</button>)}</div><div role="tabpanel" className="p-5 sm:p-8">{detailTab === "Cronología" ? selected.events?.length ? <ol className="space-y-3">{[...selected.events].sort((a, b) => (a.minute ?? Number.MAX_SAFE_INTEGER) - (b.minute ?? Number.MAX_SAFE_INTEGER)).map(event => <li key={event.id} className="flex gap-4 rounded-xl border border-border p-4"><span className="w-12 shrink-0 font-semibold tabular-nums text-primary">{event.minute == null ? "—" : `${event.minute}′`}</span><span><strong className="block">{event.label}</strong><span className="text-sm text-muted">{event.team}{event.player ? ` · ${event.player}` : ""}</span></span></li>)}</ol> : <p className="text-sm text-muted">No hay eventos confirmados publicados para este partido.</p> : selected.lineups ? <div className="grid gap-6 sm:grid-cols-2">{(["home", "away"] as const).map(side => <PublicLineup key={side} team={side === "home" ? selected.home : selected.away} players={selected.lineups![side]} pitch={selected.pitches?.[side]} />)}</div> : <p className="text-sm text-muted">La liga aún no ha publicado las alineaciones confirmadas.</p>}</div></section> : <><nav aria-label="Secciones del torneo" className="mb-6 flex gap-2 overflow-x-auto border-b border-border pb-3">{(["Partidos", "Posiciones"] as const).map(value => <button key={value} type="button" aria-current={tab === value ? "page" : undefined} onClick={() => setTab(value)} className={`min-h-11 shrink-0 rounded-full px-5 text-sm font-semibold ${tab === value ? "bg-primary text-background" : "border border-border bg-surface text-primary"}`}>{value}</button>)}</nav>{tab === "Partidos" ? <><div className="mb-6 grid gap-3 rounded-2xl border border-border bg-surface p-4 sm:grid-cols-3"><label className="text-sm font-semibold">Fecha<input type="date" value={date} onChange={event => setDate(event.target.value)} className="mt-2 min-h-11 w-full rounded-xl border border-border bg-background px-3 text-foreground" /></label><label className="text-sm font-semibold">Categoría<select value={category} onChange={event => setCategory(event.target.value)} className="mt-2 min-h-11 w-full rounded-xl border border-border bg-background px-3 text-foreground"><option value="">Todas</option>{categories.map(value => <option key={value}>{value}</option>)}</select></label><label className="text-sm font-semibold">Equipo<select value={team} onChange={event => setTeam(event.target.value)} className="mt-2 min-h-11 w-full rounded-xl border border-border bg-background px-3 text-foreground"><option value="">Todos</option>{teams.map(value => <option key={value}>{value}</option>)}</select></label></div>{matches.length ? <div className="grid gap-3 lg:grid-cols-2">{matches.map(match => <button key={match.id} type="button" onClick={() => setSelectedId(match.id)} className="min-h-32 rounded-2xl border border-border bg-surface p-5 text-left hover:border-accent"><span className="text-xs text-muted">{match.category} · {match.round}</span><span className="mt-4 flex items-center justify-between gap-3 text-base font-semibold text-primary"><span>{match.home}<br />{match.away}</span><span className="text-xl tabular-nums">{match.homeScore != null && match.awayScore != null ? <>{match.homeScore}<br />{match.awayScore}</> : "vs."}</span></span><span className="mt-4 flex items-center gap-2 text-xs text-muted"><CalendarDays size={14} />{match.date ? formatDate(match.date) : "Fecha pendiente"}{match.venue ? ` · ${match.venue}` : ""}</span></button>)}</div> : <EmptyState kind="empty" />}</> : data?.standings.length ? <section className="overflow-hidden rounded-2xl border border-border bg-surface"><h2 className="flex items-center gap-2 border-b border-border p-5 text-lg font-semibold text-primary"><Trophy size={20} />Tabla de posiciones</h2><div className="overflow-x-auto"><table className="w-full min-w-[660px] text-sm"><thead className="bg-soft text-muted"><tr><th scope="col" className="px-4 py-3 text-left">Club</th>{["PJ","PG","PE","PP","GF","GC","DG","Pts"].map(value => <th key={value} scope="col" className="px-2 py-3 text-right">{value}</th>)}</tr></thead><tbody>{data?.standings.map(row => <tr key={row.team} className="border-t border-border"><th scope="row" className="px-4 py-4 text-left font-semibold"><span className="mr-3 text-muted">{row.position}</span>{row.team}</th>{[row.pj,row.pg,row.pe,row.pp,row.gf,row.gc,row.dg,row.points].map((value,index) => <td key={index} className={`px-2 py-4 text-right tabular-nums ${index === 7 ? "font-bold text-primary" : ""}`}>{value}</td>)}</tr>)}</tbody></table></div></section> : <EmptyState kind="empty" />}</>}
+  </>;
 }

@@ -146,6 +146,19 @@ export async function calculateConfirmedNoShowStandingsInTransaction(tx: Tx, act
   return calculateConfirmedStandingsInTransaction(tx, actorId, reportId, 'DEFAULT');
 }
 
+/** Efecto derivado: solo para un servicio que ya autorizó la corrección oficial. */
+export async function recalculateAfterOfficialCorrectionInTransaction(tx: Tx, actorId: string, groupId: string, matchdayId: string) {
+  const [isolation] = await tx.$queryRaw<{ level:string }[]>`SELECT current_setting('transaction_isolation') AS level`;
+  if (isolation.level !== 'serializable') throw Error('STANDINGS_SERIALIZABLE_REQUIRED');
+  const scope = await context(tx, actorId, { groupId, matchdayId }, true, true);
+  const days = await tx.$queryRaw<{id:string}[]>`SELECT DISTINCT d.id,d.number FROM sports_management.standing_versions v
+    JOIN sports_management.matchdays d ON d.id=v.matchday_id AND d.season_id=v.season_id
+    WHERE v.group_id=${groupId}::uuid AND d.number>${scope.number} ORDER BY d.number,d.id`;
+  const receipts = [await materializeStandings(tx, actorId, scope)];
+  for (const day of days) receipts.push(await materializeStandings(tx, actorId, await context(tx, actorId, {groupId,matchdayId:day.id}, true, true)));
+  return receipts;
+}
+
 export async function calculateGroupStandings(input: unknown) {
   const actor = await requireOperationalUser();
   return calculateForActor(actor.id, input);
