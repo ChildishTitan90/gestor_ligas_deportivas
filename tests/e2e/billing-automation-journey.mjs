@@ -1,6 +1,4 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { launchChrome } from './chrome-session.mjs';
 
 export async function automationSettingsJourney(origin, cookie, fixture, db) {
@@ -30,7 +28,19 @@ export async function automationSettingsJourney(origin, cookie, fixture, db) {
     }
     const option = `[...document.querySelectorAll('[role="option"]')].find(e=>e.textContent.includes('Temporada sintética 176'))`;
     await wait(`!!(${option})`); await browser.evaluate(`(${option}).click()`);
-    await wait("!!document.querySelector('[name=amount]')");
+    await wait("!!document.getElementById('automation-current')");
+    assert.equal(await browser.evaluate("!!document.querySelector('[name=amount]')"),false,'Consultar una regla no abre otra captura');
+    assert.equal(await browser.evaluate("document.querySelector('main').innerText.includes('Configuración vigente')"),true);
+    await click('Modificar configuración');await wait("document.activeElement?.name==='amount'");
+    const originalAmount=await browser.evaluate("document.querySelector('[name=amount]').value");
+    await set('amount','999.99');
+    await browser.evaluate('window.originalConfirm=window.confirm;window.confirm=()=>false');
+    await click('Cancelar edición');assert.equal(await browser.evaluate("document.querySelector('[name=amount]').value"),'999.99','Cancelar el descarte conserva la captura');
+    await browser.evaluate('window.confirm=()=>true');await click('Cancelar edición');
+    await wait("!document.querySelector('[name=amount]')&&document.activeElement?.textContent==='Modificar configuración'");
+    await browser.evaluate('window.confirm=window.originalConfirm');
+    await click('Modificar configuración');await wait("document.activeElement?.name==='amount'");
+    assert.equal(await browser.evaluate("document.querySelector('[name=amount]').value"),originalAmount,'Reabrir edición recupera la regla guardada');
     const before = (await db.query("SELECT max(revision)::int n FROM sports_management.billing_automation_policies WHERE season_id=$1 AND kind='CLUB_AFFILIATION'", [fixture.season])).rows[0].n;
     await set('amount', '140.50'); await set('dueDays', '12'); await set('reason', 'Configuración sintética desde interfaz real');
     await click('Revisar configuración');
@@ -51,22 +61,21 @@ export async function automationSettingsJourney(origin, cookie, fixture, db) {
     await browser.command('Fetch.enable', { patterns: [{ urlPattern: '*/api/v1/billing/automation', requestStage: 'Response' }] });
     await click('Confirmar configuración', 'dialog[open]');
     await wait("document.querySelector('dialog[open]')?.innerText.includes('Se perdió la respuesta')");
+    assert.equal(await browser.evaluate('location.pathname'),'/treasury/charges/automation','Sin acuse no se abandona la captura');
     assert.equal(await browser.evaluate("document.querySelector('[name=amount]').matches(':disabled')"), true);
     await click('Reintentar el mismo envío', 'dialog[open]');
-    await wait("!document.querySelector('dialog[open]') && document.querySelector('main')?.innerText.includes('Configuración confirmada por el servidor')");
+    await wait(`location.pathname==='/treasury/charges' && new URLSearchParams(location.search).get('season')===${str(fixture.season)} && document.querySelector('main h1')?.textContent==='Cargos'`);
+    // Los diálogos cerrados de generación semanal siguen montados en el listado.
+    assert.equal(await browser.evaluate("[...document.querySelectorAll('textarea[name=reason]')].some(e=>e.getClientRects().length)"),false,'El acuse sale de la captura visible y evita repetir el formulario');
+    assert.equal(await browser.evaluate('new URLSearchParams(location.search).get("league")'),'Liga sintética PDGLD-176','Conserva la liga al navegar');
     assert.equal(requests.length, 2); assert.deepEqual(requests[0], requests[1], 'La respuesta perdida conserva exactamente la intención');
     const rows = (await db.query("SELECT revision,amount::text FROM sports_management.billing_automation_policies WHERE season_id=$1 AND kind='CLUB_AFFILIATION' ORDER BY revision DESC", [fixture.season])).rows;
     assert.equal(rows[0].revision, before + 1); assert.equal(rows[0].amount, '140.50');
     await browser.command('Fetch.disable');
-    mkdirSync(process.env.BILLING_EVIDENCE, { recursive: true });
     for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
       await browser.command('Emulation.setDeviceMetricsOverride', { width, height: 1000, deviceScaleFactor: 1, mobile: width === 390 });
       await browser.evaluate(`document.documentElement.dataset.theme=${str(theme)}`);
       assert.equal(await browser.evaluate('document.documentElement.scrollWidth<=innerWidth'), true, 'Sin desbordamiento horizontal');
-      const metrics = await browser.command('Page.getLayoutMetrics');
-      const screenshot = await browser.command('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true,
-        clip: { x: 0, y: 0, width, height: Math.ceil(metrics.cssContentSize.height), scale: 1 } });
-      writeFileSync(join(process.env.BILLING_EVIDENCE, `automatizacion-${width}-${theme}.png`), Buffer.from(screenshot.data, 'base64'));
     }
   } finally { await browser.close(); }
 }

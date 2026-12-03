@@ -3,7 +3,8 @@ import { SelectField } from "@/components/ui/select-field";
 import { ActionLink } from "@/components/ui/action-link";
 import { chargesPath, chargesUrl } from "../navigation";
 import { chargeConceptLabels } from "../schemas";
-import { chargePaymentLabel, formatChargeAmount, formatChargeDate, formatChargePeriod, recipientContext } from "../presentation";
+import { chargeIsPaid, formatChargeAmount, formatChargeDate, formatChargePeriod, recipientContext } from "../presentation";
+import { ChargePaymentStatus } from "./charge-payment-status";
 import type { BillingSeason, ChargeFilters, ChargeSummary } from "../types";
 
 const all = { value: "", label: "Todos" };
@@ -17,13 +18,14 @@ export function ChargeList({ filters, charges, seasons, total, page }: {
     { name: "season", label: "Temporada", value: filters.season, options: seasons.map(season => ({ value: season.id, label: season.name })) },
     { name: "recipient", label: "Destinatario", value: filters.recipient, options: recipients.map(recipient => ({ value: recipient.id, label: recipient.name, description: recipientContext(recipient) })) },
     { name: "concept", label: "Concepto", value: filters.concept, options: Object.entries(chargeConceptLabels).map(([value, label]) => ({ value, label })) },
+    { name: "paymentStatus", label: "Estado del pago", value: filters.paymentStatus, options: [{ value: "PAID", label: "Pagados" }, { value: "PENDING", label: "Con saldo pendiente" }] },
   ];
   const filtered = Object.values(filters).some(Boolean);
 
   return <>
     <form method="get" action={chargesPath} className="space-y-3 rounded-2xl border border-border bg-surface p-4 sm:p-5" aria-label="Filtros de cargos">
       {filters.league && <input type="hidden" name="league" value={filters.league} />}
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
         {filterFields.map(({ name, label, value, options }) => <div key={name} className="min-w-0">
           <label htmlFor={`charge-filter-${name}`} className="mb-1.5 block text-sm font-medium text-primary">{label}</label>
           <SelectField id={`charge-filter-${name}`} name={name} defaultValue={value ?? ""} options={[all, ...options]} searchable={name === "recipient"} />
@@ -46,7 +48,7 @@ export function ChargeList({ filters, charges, seasons, total, page }: {
       </h2>
       {charges.length === 0 ? <div className="space-y-3 rounded-2xl border border-border bg-surface p-5 sm:p-6">
         <h3 className="font-semibold text-primary">No hay coincidencias para estos filtros</h3>
-        <p className="text-sm text-muted">Cambia la temporada, el destinatario, el concepto o el mes para ampliar la búsqueda.</p>
+        <p className="text-sm text-muted">Cambia el estado del pago, la temporada, el destinatario, el concepto o el mes para ampliar la búsqueda.</p>
         <ActionLink variant="secondary" href={chargesPath}>Ver todos los cargos</ActionLink>
       </div> : <>
         <div className="hidden rounded-2xl border border-border bg-surface xl:block">
@@ -62,7 +64,7 @@ export function ChargeList({ filters, charges, seasons, total, page }: {
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {charges.map(charge => <tr key={charge.id}>
+              {charges.map(charge => <tr key={charge.id} className={chargeIsPaid(charge) ? "bg-positive-surface/35" : undefined}>
                 <th scope="row" className="px-4 py-4 align-top font-normal">
                   <Recipient charge={charge} />
                 </th>
@@ -75,7 +77,7 @@ export function ChargeList({ filters, charges, seasons, total, page }: {
           </table>
         </div>
         <ul role="list" className="divide-y divide-border rounded-2xl border border-border bg-surface xl:hidden">
-          {charges.map(charge => <li key={charge.id} className="space-y-3 p-4 text-sm">
+          {charges.map(charge => <li key={charge.id} className={`space-y-3 p-4 text-sm ${chargeIsPaid(charge) ? "border-l-4 border-positive bg-positive-surface/35" : ""}`}>
             <Recipient charge={charge} />
             <div className="grid grid-cols-2 gap-x-3 gap-y-2">
               <div><Concept charge={charge} /></div>
@@ -117,10 +119,11 @@ function Dates({ charge }: { charge: ChargeSummary }) {
 }
 
 function Amounts({ charge }: { charge: ChargeSummary }) {
+  const visiblePayment=charge.demoPayment??charge.payment;
   return <>
     <p className="wrap-anywhere font-semibold text-primary tabular-nums">{formatChargeAmount(charge.amount, charge.currency)}</p>
-    {charge.payment && <p className="mt-1 wrap-anywhere text-xs text-muted tabular-nums">Saldo {formatChargeAmount(charge.payment.balance, charge.currency)}</p>}
-    <p className="mt-1 text-xs text-muted">{chargePaymentLabel(charge.payment)}</p>
+    {visiblePayment && <p className="mt-1 wrap-anywhere text-xs text-muted tabular-nums">Saldo {formatChargeAmount(visiblePayment.balance, charge.currency)}</p>}
+    <div className="mt-2"><ChargePaymentStatus charge={charge} /></div>
   </>;
 }
 

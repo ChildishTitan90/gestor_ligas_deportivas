@@ -7,6 +7,10 @@ import { chargeConceptLabels } from "@/features/billing/schemas";
 import { getChargeDetail } from "@/features/billing/server/queries";
 import { billingPageQuery } from "@/features/billing/server/page-access";
 import { ChargeOperationControl } from "@/features/billing/components/charge-operation-control";
+import { PaymentWorkspace } from "@/features/billing/components/payment-workspace";
+import { TransferHistory } from "@/features/billing/components/transfer-submission";
+import { DelegatePaymentOptions } from "@/features/billing/components/delegate-payment-options";
+import { CardDemoHistory } from "@/features/billing/components/card-demo-history";
 
 export const metadata = { title: "Detalle del cargo" };
 
@@ -27,6 +31,11 @@ export default async function ChargeDetailPage({ params, searchParams }: {
       back={{ href: back, label: "Volver a cargos" }} />
     {charge.canModify && <ChargeOperationControl charge={charge} />}
     {charge.modificationBlocked && <p className="rounded-xl border border-border bg-soft px-4 py-3 text-sm text-primary">{charge.modificationBlocked}</p>}
-    <ChargeDetails charge={charge} />
+    <ChargeDetails charge={charge} paymentContent={<>
+      {detail.submissionsWorkspace?.canSubmit&&<DelegatePaymentOptions charge={charge} bank={detail.submissionsWorkspace.bank} actorId={detail.submissionsWorkspace.actorId} submissions={detail.submissionsWorkspace.submissions} cardAvailable={!!detail.cardDemoAvailable}/>}
+      {detail.cardDemoHistory&&<CardDemoHistory entries={detail.cardDemoHistory}/>}
+      {detail.submissionsWorkspace&&(detail.submissionsWorkspace.canSubmit||detail.submissionsWorkspace.canReview)&&<TransferHistory submissions={detail.submissionsWorkspace.submissions} actorId={detail.submissionsWorkspace.actorId}/>}
+      {detail.paymentWorkspace && <PaymentWorkspace charge={charge} workspace={detail.paymentWorkspace} />}
+    </>} />
   </section>;
 }

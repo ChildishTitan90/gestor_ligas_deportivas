@@ -5,7 +5,7 @@ import { renderToString } from 'react-dom/server';
 import { build } from 'esbuild';
 import { compile } from '@tailwindcss/node';
 import { createServer } from 'node:http';
-import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { RuleParameter } from '../../src/features/competitions/components/rule-parameter.tsx';
 import { formatChargeDate, formatChargePeriod } from '../../src/features/billing/presentation.ts';
@@ -48,9 +48,6 @@ test('Fechas hidratables y reglas anidadas legibles con CSS real, claro/oscuro y
       assert.equal(await browser.evaluate('document.documentElement.scrollWidth<=innerWidth'), true);
       const metrics = await browser.evaluate(`Array.from(document.querySelectorAll('span')).filter(e=>e.textContent.includes('LOCAL-')).map(e=>({width:e.closest('li').getBoundingClientRect().width,height:e.getBoundingClientRect().height}))`);
       assert.equal(metrics.length, 2); assert.ok(metrics.every(m => m.width > 200 && m.height < 90), 'Nombres legibles, sin columnas comprimidas');
-      const shot = await browser.command('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
-      mkdirSync('.artifacts/billing/presentation', { recursive: true });
-      writeFileSync(`.artifacts/billing/presentation/reglas-${width}-${theme}.png`, Buffer.from(shot.data, 'base64'));
     }
   } finally { if (browser) await browser.close(); await closeTestServer(server); }
 });

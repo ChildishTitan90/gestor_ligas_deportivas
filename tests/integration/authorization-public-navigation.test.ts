@@ -52,6 +52,14 @@ test("Entrada pública de fútbol y panel con permisos vigentes por contexto", {
       create: { ...grantKey, context_only: contextOnly }, update: { context_only: contextOnly } }));
     return permission.id;
   };
+  async function restoreGrants(tx: Prisma.TransactionClient, entries: typeof grants) {
+    for (const grant of [...entries].reverse()) {
+      const key = { role_id: grant.roleId, permission_id: grant.permissionId };
+      if (grant.previous) await tx.role_permissions.upsert({ where: { role_id_permission_id: key },
+        create: { ...key, context_only: grant.previous.context_only }, update: { context_only: grant.previous.context_only } });
+      else await tx.role_permissions.deleteMany({ where: key });
+    }
+  }
   const browser = new Browser(base.origin);
   const anonymous = new Browser(base.origin);
   const navigation = (content: string) => content.match(/<nav\b[^>]*aria-label="Gestión de la liga"[\s\S]*?<\/nav>/)?.[0] ?? "";
@@ -282,19 +290,62 @@ test("Entrada pública de fútbol y panel con permisos vigentes por contexto", {
       }
     });
 
+    await t.test("aprobar comprobantes sin ámbito no rompe Cargos ni anuncia la bandeja; con liga sí permite consultarla", async () => {
+      const checkpoint = grants.length;
+      let assignmentId: string | undefined;
+      try {
+        await ensureGrant("SUPERADMIN", "billing", "READ", false);
+        await ensureGrant("SUPERADMIN", "payment-submissions", "APPROVE", true);
+        const assignment = await write(tx => tx.user_roles.create({ data: {
+          user_id: actor.id, role_id: roleId("SUPERADMIN"),
+        } }));
+        assignmentId = assignment.id;
+        for (const path of ["/access", "/treasury/charges"]) {
+          const response = await browser.request(path);
+          assert.equal(response.status, 200, path);
+          const menu = navigation(await response.text());
+          assert.ok(menu.includes('href="/treasury/charges"'), "Conservar Cargos con READ autorizado.");
+          assert.ok(!menu.includes('href="/treasury/payments"'), "APPROVE contextual sin liga ni club no habilita la bandeja.");
+        }
+        const denied = await browser.request("/treasury/payments");
+        assert.equal(denied.status, 200);
+        const deniedContent = await denied.text();
+        assert.ok(deniedContent.includes("Acceso denegado"));
+        assert.ok(!deniedContent.includes("Pendientes de Tesorería"));
+
+        await write(tx => tx.user_roles.update({ where: { id: assignment.id }, data: { league_id: leagueA.id } }));
+        const permitted = await browser.request("/treasury/payments");
+        assert.equal(permitted.status, 200);
+        const permittedContent = await permitted.text();
+        assert.ok(navigation(permittedContent).includes('href="/treasury/payments"'));
+        assert.ok(permittedContent.includes("Pendientes de Tesorería") && !permittedContent.includes("Acceso denegado"));
+      } finally {
+        await write(async tx => {
+          if (assignmentId) await tx.user_roles.deleteMany({ where: { id: assignmentId } });
+          await restoreGrants(tx, grants.slice(checkpoint));
+        });
+        grants.splice(checkpoint);
+      }
+    });
+
     await t.test("una concesión contextual sin ámbito no se anuncia como autoridad global", async () => {
+      // No depender de que otra suite haya instalado esta extensión global.
+      await ensureGrant("SUPERADMIN", "leagues", "CREATE", false);
       const permission = await ensureGrant("SUPERADMIN", "users", "READ", true);
-      await write((tx) => tx.user_roles.create({ data: { user_id: actor.id, role_id: roleId("SUPERADMIN") } }));
-      let scopes = await db.$transaction((tx) => readAccessOverview(tx, actor.id));
-      assert.deepEqual(scopes.find((scope) => scope.title === "Gestión general")?.modules,
-        [{ name: "Creación de ligas", actions: [{ label: "Crear", contextOnly: false }] }]);
-      await write((tx) => tx.role_permissions.update({ where: { role_id_permission_id: { role_id: roleId("SUPERADMIN"), permission_id: permission } },
-        data: { context_only: false } }));
-      scopes = await db.$transaction((tx) => readAccessOverview(tx, actor.id));
-      assert.deepEqual(scopes.find((scope) => scope.title === "Gestión general")?.modules,
-        [{ name: "Usuarios y roles", actions: [{ label: "Consultar", contextOnly: false }] },
-          { name: "Creación de ligas", actions: [{ label: "Crear", contextOnly: false }] }]);
-      await write((tx) => tx.user_roles.deleteMany({ where: { user_id: actor.id, role_id: roleId("SUPERADMIN") } }));
+      const assignment = await write((tx) => tx.user_roles.create({ data: { user_id: actor.id, role_id: roleId("SUPERADMIN") } }));
+      try {
+        let scopes = await db.$transaction((tx) => readAccessOverview(tx, actor.id));
+        assert.deepEqual(scopes.find((scope) => scope.title === "Gestión general")?.modules,
+          [{ name: "Creación de ligas", actions: [{ label: "Crear", contextOnly: false }] }]);
+        await write((tx) => tx.role_permissions.update({ where: { role_id_permission_id: { role_id: roleId("SUPERADMIN"), permission_id: permission } },
+          data: { context_only: false } }));
+        scopes = await db.$transaction((tx) => readAccessOverview(tx, actor.id));
+        assert.deepEqual(scopes.find((scope) => scope.title === "Gestión general")?.modules,
+          [{ name: "Usuarios y roles", actions: [{ label: "Consultar", contextOnly: false }] },
+            { name: "Creación de ligas", actions: [{ label: "Crear", contextOnly: false }] }]);
+      } finally {
+        await write((tx) => tx.user_roles.deleteMany({ where: { id: assignment.id } }));
+      }
     });
 
     await t.test("retirar permisos actualiza el panel con la misma sesión sin mezclarlos entre ligas", async () => {
@@ -399,12 +450,7 @@ test("Entrada pública de fútbol y panel con permisos vigentes por contexto", {
   } finally {
     try {
       await write(async (tx) => {
-        for (const grant of grants) {
-          const key = { role_id: grant.roleId, permission_id: grant.permissionId };
-          if (grant.previous) await tx.role_permissions.upsert({ where: { role_id_permission_id: key },
-            create: { ...key, context_only: grant.previous.context_only }, update: { context_only: grant.previous.context_only } });
-          else await tx.role_permissions.deleteMany({ where: key });
-        }
+        await restoreGrants(tx, grants);
         await tx.user_roles.deleteMany({ where: { user_id: actor.id } });
         await tx.users.update({ where: { id: actor.id }, data: { is_active: false } });
         if (createdPermissions.length) await tx.permissions.deleteMany({ where: { id: { in: createdPermissions } } });

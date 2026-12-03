@@ -33,6 +33,7 @@ import { mfaEligible } from "@/server/auth/two-factor";
 import { canReadOwnRefereeAvailability } from "@/features/referees/server/own-availability";
 import { canReadCharges } from "@/features/billing/server/queries";
 import { canAccessMatchPublications } from "@/features/public-portal/server/match-publications";
+import { canReadPaymentInbox,paymentInbox } from "@/features/billing/server/submission-queries";
 const canAccessMatchEligibility = async () => canUseReportWorkspace((await requireOperationalUser()).id);
 
 /** Solo una denegación esperada oculta el enlace; los fallos de sesión o servicio se propagan. */
@@ -115,7 +116,7 @@ export async function getManagementNavigation(): Promise<ManagementNavigationGro
   if (await allowed(canGenerateSchedule)) competitions.items.push({ href: "/competitions/scheduling", label: "Generar calendario", icon: "overview" });
   if (scheduling) competitions.items.push({ href: "/scheduling/proposals", label: "Propuestas de programación", icon: "overview" });
   if (standings) competitions.items.push({ href: "/standings", label: "Clasificación", icon: "overview" });
-  if (await canAccessMatchPublications(actor.id)) competitions.items.push({ href: "/portal/publications", label: "Publicar resultados", icon: "review" });
+  if (await canAccessMatchPublications(actor.id)) competitions.items.push({ href: "/portal/publications", label: "Publicar programación y resultados", icon: "review" });
   if (competitions.items.length) groups.push(competitions);
   const administration: ManagementNavigationGroup = { label: "Administración", items: [] };
   if (accountMaintenance || accounts) administration.items.push({ href: "/accounts", label: "Administrar cuentas", icon: "accounts" });
@@ -131,6 +132,17 @@ export async function getManagementNavigation(): Promise<ManagementNavigationGro
     if (evidence) discipline.items.push({ href: "/discipline/evidence", label: "Evidencias autorizadas", icon: "review" });
     groups.push(discipline);
   }
-  if (await allowed(canReadCharges)) groups.push({ label: "Tesorería", items: [{ href: "/treasury/charges", label: "Cargos", icon: "overview" }] });
+  if (await allowed(canReadCharges)) {
+    const treasury:ManagementNavigationGroup={ label: "Tesorería", items: [{ href: "/treasury/charges", label: "Cargos", icon: "overview" }] };
+    let pending=0;
+    if(await allowed(async()=>{
+      if(!await canReadPaymentInbox())return false;
+      pending=(await paymentInbox()).submissions.filter(row=>row.status==="PENDING").length;
+      return true;
+    })){
+      treasury.items.push({href:"/treasury/payments",label:pending?`Pagos por revisar (${pending})`:"Pagos por revisar",icon:"review"});
+    }
+    groups.push(treasury);
+  }
   return groups;
 }
