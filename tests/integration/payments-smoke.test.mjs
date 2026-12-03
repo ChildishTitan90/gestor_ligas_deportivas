@@ -152,6 +152,7 @@ test('pagos reales PDGLD-179: sesión, PostgreSQL, RLS y Storage privado', { tim
     await browser.close(); browser = null;
     await manualPaymentAcceptance({t,db,origin,fixture,bytes,storage,ownedOperations,ownedStorageKeys,login});
   } finally {
+    try {
     if (browser) await browser.close();
     // Solo objetos de ESTA ejecución en BD desechable y bucket de pruebas.
     const files = (await db.query('SELECT id,storage_key FROM sports_management.files')).rows;
@@ -160,6 +161,6 @@ test('pagos reales PDGLD-179: sesión, PostgreSQL, RLS y Storage privado', { tim
     const keys = [...new Set([...own.map(f => f.storage_key), ...ownedStorageKeys])];
     assert.ok(keys.every(key => key.startsWith(prefix)), 'Solo limpiar objetos del ámbito sintético de esta ejecución');
     if (keys.length) { const cleaned = await storage.storage.from('comprobantes-pagos').remove(keys); assert.equal(cleaned.error, null, 'Limpieza únicamente de comprobantes sintéticos propios, incluidos pendientes sin metadata'); }
-    await db.end();
+    } finally { await db.end(); }
   }
 });

@@ -110,6 +110,8 @@ try {
     run(['--conditions=react-server','--import','tsx','--test','tests/integration/authorization-engine.test.ts'], authorizationEnv, true);
   }
   run(['node_modules/prisma/build/index.js', 'migrate', 'deploy'], env);
+  // La suite no debe pasar si las migraciones y el contrato Prisma divergen.
+  run(['node_modules/prisma/build/index.js', 'migrate', 'diff', '--from-config-datasource', '--to-schema', 'prisma/schema.prisma', '--exit-code'], env);
   run(['--conditions=react-server', '--import', 'tsx', 'tests/integration/billing-fixture.ts'], env, true);
   fixture = JSON.parse(readFileSync(manifest, 'utf8'));
   db = new pg.Client({ connectionString: adminUrl }); await db.connect();

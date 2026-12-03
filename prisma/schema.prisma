@@ -2653,6 +2653,7 @@ model payment_submissions {
   files files @relation(fields:[receipt_file_id],references:[id],onDelete:NoAction,onUpdate:NoAction)
   payments payments? @relation(fields:[payment_id],references:[id],onDelete:NoAction,onUpdate:NoAction)
   @@index([charge_id,status])
+  @@unique([charge_id], map: "payment_submissions_one_pending_per_charge", where: raw("(status = 'PENDING'::text)"))
   @@schema("sports_management")
 }
 

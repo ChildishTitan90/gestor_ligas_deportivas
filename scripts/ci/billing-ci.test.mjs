@@ -12,6 +12,8 @@ test('PDGLD-176 ejecuta el runner real en PG15/17 y pertenece al check requerido
   const scripts = JSON.parse(readFileSync('package.json', 'utf8')).scripts;
   assert.equal(scripts['test:billing'], 'node scripts/test-billing-isolated.mjs');
   assert.equal(scripts['test:payments'], 'node scripts/test-billing-isolated.mjs --payments');
+  const runner = readFileSync('scripts/test-billing-isolated.mjs', 'utf8');
+  assert.ok(runner.includes("'migrate', 'diff', '--from-config-datasource', '--to-schema', 'prisma/schema.prisma', '--exit-code'"), 'Tesorería debe exigir coherencia entre migraciones e índices Prisma');
   assert.match(job, /run: npm run test:payments -- --postgres=\$\{\{ matrix.postgres \}\}/);
   assert.match(job, /secrets\.SUPABASE_TEST_STORAGE_SERVER_KEY/);
   assert.match(job, /postgres: \[15, 17\]/);

@@ -33,7 +33,7 @@ Storage requiere exclusivamente el proyecto de pruebas `loaztwwpwsaqzdtdtvvj`, b
 
 Se observaron respuestas inciertas transitorias de Storage real durante el desarrollo. Las subidas de preparación permiten un único reenvío explícito con la misma intención/bytes, comprobando cero pagos/acuses financieros previos y una metadata final. No se reintentan automáticamente escrituras financieras ni se omiten fallos: los escenarios de fallo inyectado comprueban su UNCERTAIN original sin este helper. Tras interrumpir una ejecución se retiraron 19 claves exactas acreditadas por cargo propio, actor, ID de objeto y SHA-256; no se borraron prefijos completos.
 
-El workflow real añade `test:payments` a `billing` PostgreSQL 15/17. Falta de credencial o fallo de suite impiden pasar `CI listo para integrar`; no hay omisión ni `continue-on-error`. Necesita el secreto de Actions **`SUPABASE_TEST_STORAGE_SERVER_KEY`**. No se ha comprobado su configuración remota ni ejecutado una nueva corrida de Actions: esta entrega no publica cambios.
+El workflow real añade `test:payments` a `billing` PostgreSQL 15/17. Falta de credencial o fallo de suite impiden pasar `CI listo para integrar`; no hay omisión ni `continue-on-error`. El secreto de Actions **`SUPABASE_TEST_STORAGE_SERVER_KEY`** ya se configuró al atender la revisión del PR #78, desde la clave local del proyecto de pruebas validado, cifrada con la clave pública de GitHub. La API confirmó el guardado y su metadata; nunca se imprimió el valor. Sigue pendiente la corrida remota con la corrección de esquema publicada.
 
 ## Evidencia y límites
 
@@ -61,14 +61,24 @@ Fuentes de evidencia ejecutables: `manual-payment-acceptance.mjs`, `manual-payme
 
 Se distinguen pruebas con backend/BD/Storage reales de la presentación aislada con datos sintéticos. El corte de respuesta se inyecta **después** de recibir el resultado del commit real; no simula un pago persistido. Los pagos con tarjeta de demostración continúan siendo una regresión separada, sin cobro bancario.
 
-Pendientes de publicación: acuse remoto de CI y revisión/configuración del secreto; plan existente de ACL/RLS y bucket antes de Preview/Production. Sobrepagos, saldos a favor, devoluciones bancarias y cancelación de deuda cobrada no se habilitan. No se declara terminada PDGLD-78.
+Pendientes de publicación: acuse remoto de CI con la corrección del índice; plan existente de ACL/RLS y bucket antes de Preview/Production. Sobrepagos, saldos a favor, devoluciones bancarias y cancelación de deuda cobrada no se habilitan. No se declara terminada PDGLD-78.
 
 Plan de seguridad de la migración nueva para Preview/Production: aplicar únicamente mediante el procedimiento manual revisado del proyecto, después de CI y revisar la decisión de cierre. No crea tablas ni modifica RLS, roles, ACL o RF22; conserva las políticas privadas de payments/payment_voids/files y el resto de guardas de temporada. El rol backend necesita únicamente las lecturas y columnas INSERT/bloqueo ya previstas en `runtime-plan.mjs`, sin UPDATE de importes ni DELETE. Verificar en destino las dos guardas, historial inmutable y la exclusión de anon/authenticated. No se aplicó esta migración a bases habituales ni Supabase.
 
 ## Retomar
 
-La implementación y aceptación local están preparadas para revisión. Revisar el diff y la migración de cierre; después, cuando Víctor indique publicar, comprobar el secreto de Actions y exigir un acuse verde remoto del workflow completo. Aplicar migraciones solo mediante el flujo autorizado. No comenzar variantes financieras pendientes ni cerrar Jira automáticamente.
+La implementación y aceptación local están preparadas para revisión. Revisar el diff y la migración de cierre; después, cuando Víctor indique publicar, exigir un acuse verde remoto del workflow completo. El secreto de Actions ya está configurado. Aplicar migraciones solo mediante el flujo autorizado. No comenzar variantes financieras pendientes ni cerrar Jira automáticamente.
 
 Último fetch de `origin/develop`: `0c6e7ca`, 0/0; el diff conserva los cambios de PDGLD-27/MFA/liguilla y las correcciones aprobadas. No hay cambios preparados para commit ni publicaciones.
 
 Demostración reproducible: `npm run test:payments -- --postgres=15` crea sesión y cargo propios, recorre captura → revisión → acuse → parcial 700.00 → liquidación 0.00 → historial/reversión y consulta de saldo. El caso de cierre liquida el adeudo de otra temporada realmente cerrada y rechaza correcciones/reversiones. El runner elimina esos usuarios, contenedor y comprobantes al terminar; no deja credenciales ni una BD habitual modificada para demostración manual posterior.
+
+## Revisión PR #78 · base cae91a2 · 02/12/2026
+
+- Se declaró `@@unique([charge_id], map: "payment_submissions_one_pending_per_charge", where: raw("(status = 'PENDING'::text)"))` en Prisma. La migración aplicada permanece intacta; no se elimina ni recrea el índice en bases habituales.
+- El runner de Tesorería ahora exige `prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code` después de desplegar migraciones y antes de preparar datos. El control de CI comprueba que ese paso esté conectado.
+- Se configuró `SUPABASE_TEST_STORAGE_SERVER_KEY` en los secretos del repositorio GitHub, desde el Storage de pruebas verificado. Se cifró localmente con la clave pública de GitHub; PUT confirmado y metadata consultada, sin imprimir/versionar credenciales. Vercel no participa en esta configuración.
+- Validación: Prisma validate/generate y typecheck aprobados. PostgreSQL 15 desechable: migraciones aprobadas, esquema anterior reproduce diff=2, corrección devuelve diff=0; índice UNIQUE/PENDING verificado en PostgreSQL. PostgreSQL 17 pendiente: faltaba la imagen local y su descarga no finalizó; se detuvo el cliente propio de descarga. No se afirma una nueva comprobación en 17.
+- Controles del runner en Windows: 2 aprobados, 1 omitido porque requiere sh/Linux; lint de archivos afectados aprobado. La imagen Linux también faltaba y su descarga no finalizó, sin nueva ejecución Linux aprobada.
+- La repetición ampliada de pagos pasó autorización (12/12) y HTTP, pero falló el recorrido de navegador por timeout al descargar Geist desde fonts.gstatic.com y falló la limpieza por timeout de conexión a Storage. Se retiraron después los dos comprobantes exactos acreditados por la BD propia. Se conserva el rechazo del test y se garantiza `db.end()` en un finally independiente si falla la limpieza; no se relajan aserciones ni se cambia la fuente visual. No sustituir estos resultados por los de la aceptación histórica anterior.
+- Sin commit/push, nueva migración, base habitual ni producción modificadas. El próximo CI del PR requiere publicar esta corrección de esquema; configurar el secreto no actualiza el commit remoto.
