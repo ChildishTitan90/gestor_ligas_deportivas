@@ -20,7 +20,9 @@ export async function runCatalogAccountIntegrationSuite({ databaseUrl, baseUrl, 
   const { PERMISSION_ROLE_CODES } = await tsImport('../../prisma/permissions-data.ts', import.meta.url);
   const { seedPermissionDatabase, MATRIX_INSTALLATION } = await tsImport('../../prisma/seed-permissions.ts', import.meta.url);
   const catalog = await loadPermissionCatalog();
-  // Extensiones aprobadas de PDGLD-86; RF22 conserva sus 127 entradas originales.
+  // El catálogo vigente contiene 130 concesiones: 127 RF22 + 4 de
+  // payment-submissions - READ de billing para Secretaría (PDGLD-78).
+  // Las extensiones de PDGLD-86 se instalan por separado.
   const refereeExtensions = [
     { roleCode: 'REFEREE', module: 'refereeing', action: 'UPDATE', contextOnly: true },
     ...['REFEREE_MANAGER', 'SUPERADMIN'].map(roleCode => ({ roleCode, module: 'referee-accounts', action: 'CREATE', contextOnly: false })),
@@ -102,8 +104,9 @@ export async function runCatalogAccountIntegrationSuite({ databaseUrl, baseUrl, 
   }
   try {
     await test('PDGLD-54: catálogo RF22 real integrado con cuentas y sesiones actuales', { timeout: 240_000 }, async (t) => {
-      await t.test('el export aprobado instala exactamente 127 concesiones y los 12 códigos oficiales', async () => {
-        assert.equal(catalog.length, 127);
+      let catalogReady = false;
+      await t.test('el catálogo vigente instala exactamente 130 concesiones y los 12 códigos oficiales', async () => {
+        assert.equal(catalog.length, 130, '127 RF22 + 4 concesiones de comprobantes - billing READ de Secretaría.');
         assert.equal(PERMISSION_ROLE_CODES.length, 12);
         assert.ok(catalog.every((grant) => PERMISSION_ROLE_CODES.includes(grant.roleCode)));
         assert.equal((await seedPermissionDatabase(prisma, catalog, environment)).installed, true);
@@ -119,8 +122,10 @@ export async function runCatalogAccountIntegrationSuite({ databaseUrl, baseUrl, 
         assert.deepEqual(actual.filter((grant) => grant.module === 'leagues').map((grant) => grant.roleCode).sort(), ['SECRETARY', 'SUPERADMIN']);
         assert.equal(actual.some((grant) => ['accounts', 'user_roles', 'role_permissions'].includes(grant.module)), false);
         const marker = (await db.query('SELECT new_data FROM sports_management.audit_logs WHERE id=$1', [MATRIX_INSTALLATION.id])).rows[0];
-        assert.equal(marker.new_data.grantCount, 127);
+        assert.equal(marker.new_data.grantCount, 130);
+        catalogReady = true;
       });
+      assert.ok(catalogReady, 'No continuar las pruebas de cuentas si falla la instalación/verificación del catálogo.');
 
       const leagueA = (await db.query('INSERT INTO sports_management.leagues(name) VALUES ($1) RETURNING id', [`Catálogo A ${randomUUID()}`])).rows[0].id;
       const leagueB = (await db.query('INSERT INTO sports_management.leagues(name) VALUES ($1) RETURNING id', [`Catálogo B ${randomUUID()}`])).rows[0].id;
@@ -247,9 +252,10 @@ export async function runCatalogAccountIntegrationSuite({ databaseUrl, baseUrl, 
       });
 
       await t.test('el último gestor global del catálogo no puede eliminarse y la escritura se revierte completa', async () => {
-        const update = (await db.query("SELECT id FROM sports_management.permissions WHERE module='users' AND action='UPDATE'")).rows[0].id;
+        const [update] = (await db.query("SELECT id FROM sports_management.permissions WHERE module='users' AND action='UPDATE'")).rows;
+        assert.ok(update, 'El catálogo instalado debe contener users UPDATE antes de probar al último gestor.');
         const before = await counts();
-        const response = await patch(admin.browser, 'SUPERADMIN', update, false, `PDGLD-54 RF22 último gestor ${randomUUID()}`);
+        const response = await patch(admin.browser, 'SUPERADMIN', update.id, false, `PDGLD-54 RF22 último gestor ${randomUUID()}`);
         assert.equal(response.status, 409);
         assert.deepEqual(await response.json(), { code: 'LAST_PERMISSION_MANAGER' });
         assert.deepEqual(await counts(), before, 'La concesión y su auditoría se revierten juntas.');

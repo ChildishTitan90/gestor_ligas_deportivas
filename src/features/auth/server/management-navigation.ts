@@ -132,8 +132,12 @@ export async function getManagementNavigation(): Promise<ManagementNavigationGro
   }
   if (await allowed(canReadCharges)) {
     const treasury:ManagementNavigationGroup={ label: "Tesorería", items: [{ href: "/treasury/charges", label: "Cargos", icon: "overview" }] };
-    if(await allowed(canReadPaymentInbox)){
-      const pending=(await paymentInbox()).submissions.filter(row=>row.status==="PENDING").length;
+    let pending=0;
+    if(await allowed(async()=>{
+      if(!await canReadPaymentInbox())return false;
+      pending=(await paymentInbox()).submissions.filter(row=>row.status==="PENDING").length;
+      return true;
+    })){
       treasury.items.push({href:"/treasury/payments",label:pending?`Pagos por revisar (${pending})`:"Pagos por revisar",icon:"review"});
     }
     groups.push(treasury);

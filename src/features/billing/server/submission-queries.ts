@@ -27,13 +27,17 @@ async function submissionRows(tx:Prisma.TransactionClient,where:Prisma.payment_s
 }
 export async function canReadPaymentInbox(){
   const actor=await requireOperationalUser();
-  return getPrisma().$transaction(async tx=>(await getActorPermissionGrants(tx,actor.id)).some(grant=>grant.module==="payment-submissions"&&grant.action==="APPROVE"));
+  return getPrisma().$transaction(async tx=>(await inboxApprovalGrants(tx,actor.id)).length>0);
+}
+/** Una concesión contextual necesita liga o club también al anunciar la bandeja. */
+async function inboxApprovalGrants(tx:Prisma.TransactionClient,actorId:string){
+  return (await getActorPermissionGrants(tx,actorId)).filter(grant=>grant.module==="payment-submissions"&&grant.action==="APPROVE"&&(!grant.contextOnly||grant.leagueId||grant.clubId));
 }
 export async function paymentInbox(){
   const actor=await requireOperationalUser();
   return getPrisma().$transaction(async tx=>{
     await lockAuthorization(tx);
-    const grants=(await getActorPermissionGrants(tx,actor.id)).filter(grant=>grant.module==="payment-submissions"&&grant.action==="APPROVE"&&(!grant.contextOnly||grant.leagueId||grant.clubId));
+    const grants=await inboxApprovalGrants(tx,actor.id);
     if(!grants.length)throw new AuthorizationError();
     // No seleccionar expedientes ajenos para filtrarlos después en el navegador.
     const catalog=await billingCatalog(tx,actor.id,"READ");

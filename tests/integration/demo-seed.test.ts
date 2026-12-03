@@ -19,7 +19,8 @@ const catalog = [
   { roleCode: "CLUB_DELEGATE", module: "fixture_seed_demo", action: "READ", contextOnly: true, ersReference: "FIXTURE PDGLD-54, no RF22" },
 ];
 
-// Extensiones autorizadas, independientes de las 127 concesiones RF22.
+// Extensiones autorizadas, independientes de las 130 concesiones del
+// catálogo vigente (127 RF22 + 4 de PDGLD-78 - billing READ de Secretaría).
 // La lista es explícita: no se obtiene del mismo instalador que se verifica.
 const expectedExtensions = [
   ...["SUPERADMIN", "SECRETARY"].map(roleCode => ({ roleCode, module: "leagues", action: "CREATE", contextOnly: false })),
@@ -69,12 +70,15 @@ test("perfiles: guardas locales, contrato PDGLD-55 y selección explícita", asy
 
 test("el cargador consume INITIAL_PERMISSION_GRANTS aprobado, sin aliases ni concesiones añadidas", async () => {
   const approved = await loadPermissionCatalog();
-  assert.equal(approved.length, 127);
+  assert.equal(approved.length, 130, "127 RF22 + 4 concesiones de comprobantes - billing READ de Secretaría.");
   assert.deepEqual([...PERMISSION_ROLE_CODES].sort(), SEED_ROLES.map(role => role.code).sort());
   assert.equal(PERMISSION_ROLE_CODES.length, 12);
   assert.equal(approved.some(grant => grant.roleCode === "GUEST" || grant.action === "IMPORT"), false);
   assert.deepEqual(approved.filter(grant => grant.module === "users").map(grant => [grant.roleCode, grant.action]).sort(),
     [["SUPERADMIN", "APPROVE"], ["SUPERADMIN", "CREATE"], ["SUPERADMIN", "READ"], ["SUPERADMIN", "UPDATE"]]);
+  assert.deepEqual(approved.filter(grant => grant.module === "payment-submissions").map(grant => [grant.roleCode, grant.action, grant.contextOnly]).sort(),
+    [["CLUB_DELEGATE", "CREATE", true], ["CLUB_DELEGATE", "READ", true], ["TREASURER", "APPROVE", false], ["TREASURER", "READ", false]]);
+  assert.equal(approved.some(grant => grant.roleCode === "SECRETARY" && ["billing", "payment-submissions"].includes(grant.module)), false);
   assert.equal(approved.some(grant => ["accounts", "user_roles", "role_permissions"].includes(grant.module)), false);
   assert.deepEqual(approved, INITIAL_PERMISSION_GRANTS);
 });
