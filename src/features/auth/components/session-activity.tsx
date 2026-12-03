@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { isTeamRegistrationPreview } from "@/lib/development-preview";
+import { isTeamRegistrationPreview, isImportDesignPreview } from "@/lib/development-preview";
 import { observeLocalAccount } from "@/features/match-reports/offline/store.client";
 
 const ACTIVITY_INTERVAL_MS = 15_000;
@@ -20,7 +20,7 @@ export function SessionActivity() {
   useEffect(() => {
     // Preview sintética local: no iniciar lecturas ni actividad de sesión.
     // La página usa la misma guarda y responde 404 fuera de development.
-    if (isTeamRegistrationPreview(pathname, process.env.NODE_ENV)) return;
+    if (isTeamRegistrationPreview(pathname, process.env.NODE_ENV) || isImportDesignPreview(pathname, process.env.NODE_ENV)) return;
     let stopped = false;
     let busy = false;
     let expiresAt = 0;

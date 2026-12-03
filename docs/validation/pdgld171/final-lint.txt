@@ -1,0 +1,30 @@
+
+> gestor_ligas_deportivas@0.1.0 lint
+> eslint
+
+
+/Users/nickserrato/Documents/Proyectos/gestor-pdgld171/tests/integration/disciplinary-local-demo-seed.ts
+   1:10  warning  'downloadCaseEvidenceForActor' is defined but never used  @typescript-eslint/no-unused-vars
+   1:40  warning  'listCaseEvidenceForActor' is defined but never used      @typescript-eslint/no-unused-vars
+   5:10  warning  'createHash' is defined but never used                    @typescript-eslint/no-unused-vars
+   8:10  warning  'listCasesForActor' is defined but never used             @typescript-eslint/no-unused-vars
+   8:29  warning  'readCaseForActor' is defined but never used              @typescript-eslint/no-unused-vars
+   8:47  warning  'decideCaseForActor' is defined but never used            @typescript-eslint/no-unused-vars
+   8:67  warning  'readCaseReceiptForActor' is defined but never used       @typescript-eslint/no-unused-vars
+   8:92  warning  'readCaseReferralForActor' is defined but never used      @typescript-eslint/no-unused-vars
+  25:85  warning  'noRole' is assigned a value but never used               @typescript-eslint/no-unused-vars
+  35:13  warning  'perm' is assigned a value but never used                 @typescript-eslint/no-unused-vars
+  56:13  warning  'permission' is assigned a value but never used           @typescript-eslint/no-unused-vars
+
+/Users/nickserrato/Documents/Proyectos/gestor-pdgld171/tests/integration/disciplinary-walkthrough-seed.ts
+   1:10  warning  'downloadCaseEvidenceForActor' is defined but never used  @typescript-eslint/no-unused-vars
+   1:40  warning  'listCaseEvidenceForActor' is defined but never used      @typescript-eslint/no-unused-vars
+   5:10  warning  'createHash' is defined but never used                    @typescript-eslint/no-unused-vars
+   8:10  warning  'listCasesForActor' is defined but never used             @typescript-eslint/no-unused-vars
+   8:29  warning  'readCaseForActor' is defined but never used              @typescript-eslint/no-unused-vars
+   8:47  warning  'decideCaseForActor' is defined but never used            @typescript-eslint/no-unused-vars
+   8:67  warning  'readCaseReceiptForActor' is defined but never used       @typescript-eslint/no-unused-vars
+   8:92  warning  'readCaseReferralForActor' is defined but never used      @typescript-eslint/no-unused-vars
+  22:85  warning  'noRole' is assigned a value but never used               @typescript-eslint/no-unused-vars
+
+✖ 20 problems (0 errors, 20 warnings)

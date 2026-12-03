@@ -1,0 +1,36 @@
+{
+  "date": "2026-12-03",
+  "route": "http://127.0.0.1:64363/dev/imports",
+  "runtime": "Next.js + Chrome real; sin sesión ni base de datos",
+  "data": "sintéticos; conciliación y confirmación simuladas",
+  "formats": [
+    "CSV UTF-8",
+    "XLSX ZIP deflate con inline strings"
+  ],
+  "widths": [
+    390,
+    1280
+  ],
+  "themes": [
+    "light",
+    "dark"
+  ],
+  "checks": [
+    "mapeo obligatorio",
+    "CSV y XLSX generan mismas filas",
+    "cinco entidades y contexto dependiente",
+    "XLSX fórmulas, varias hojas y expansión excesiva rechazados",
+    "XLSX cadenas compartidas",
+    "menú móvil con Escape y retorno de foco",
+    "errores, duplicados y ambigüedades excluidos",
+    "selección explícita y resumen recuperable",
+    "confirmación simulada sin aplicación",
+    "descarga CSV y XLSX desde un solo botón",
+    "diálogo de formato con Escape y retorno de foco",
+    "teclado y foco visible",
+    "Escape y retorno de foco",
+    "carga/vacío/error/denegado simulados",
+    "ninguna llamada API o externa"
+  ],
+  "applied": 0
+}

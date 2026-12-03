@@ -1,0 +1,8 @@
+referencia,nombre,club,direccion,apellido,nacimiento,equipo,sancion
+NUEVA-001,Deportivo Horizonte,CLUB-DEMO,Calle Sintética 1,Ejemplo,2000-01-01,EQUIPO-DEMO,SANCION-DEMO
+NUEVA-002,Deportivo Encino,CLUB-DEMO,Calle Sintética 2,Ejemplo,2000-01-02,EQUIPO-DEMO,SANCION-DEMO
+NUEVA-001,Deportivo Horizonte,CLUB-DEMO,Calle Sintética 1,Ejemplo,2000-01-01,EQUIPO-DEMO,SANCION-DEMO
+EXISTENTE-001,Club ya registrado,CLUB-DEMO,Calle Sintética 3,Ejemplo,2000-01-03,EQUIPO-DEMO,SANCION-DEMO
+,Sin referencia,CLUB-DEMO,Calle Sintética 4,Ejemplo,2000-01-04,EQUIPO-DEMO,SANCION-DEMO
+,Deportivo Central,CLUB-DEMO,Calle Sintética 5,Ejemplo,2000-01-05,EQUIPO-DEMO,SANCION-DEMO
+NUEVA-003,,CLUB-DEMO,Calle Sintética 6,Ejemplo,2000-01-06,EQUIPO-DEMO,SANCION-DEMO

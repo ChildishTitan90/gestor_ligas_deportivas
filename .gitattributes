@@ -1,3 +1,6 @@
 # Conserva formato LF para GitHub Actions y los scripts del pipeline.
 .github/workflows/*.yml text eol=lf
 scripts/ci/*.mjs text eol=lf
+
+# Fixture CSV: mismos bytes CRLF en todos los entornos para la prueba de descarga.
+public/examples/imports/clubes-sinteticos.csv text eol=crlf

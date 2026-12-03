@@ -1,0 +1,39 @@
+{
+  "date": "2026-12-02",
+  "branch": "feat/PDGLD-171-importacion-vista-previa",
+  "base_sha": "541299aef3f9ab0f5425bf169ea11d00c58093cc",
+  "status": "diseño aprobado; entrega para PR en borrador y CI, revisión humana y merge pendientes",
+  "url": "http://127.0.0.1:3171/dev/imports",
+  "database_used": false,
+  "provider_used": false,
+  "business_operations": "simuladas, cero aplicaciones",
+  "source_sha256": {
+    "src/app/dev/imports/page.tsx": "1c8bc7037a0d8821be26656a0db522e012b04b8eb522c606ab6b182e349fbf26",
+    "src/features/auth/components/session-activity.tsx": "62d3c84a6a74708026aee24540d1c44de0dc059361a3186fc748622021b34be4",
+    "src/features/imports/components/import-workspace.tsx": "9c3f5b48c86ea833a6d251c86f8d2385d25cd598fdd0cfba91adc120c548f6df",
+    "src/features/imports/contract.ts": "c5247d4dbc00e4bed18b5fbf8d247c4ff020b426d0d93fa5b42525e892d94f54",
+    "src/features/imports/file-reader.ts": "337f929dce753c24f1077a0b9988e3709a7d493b7c45c32b9ef1f2acf87a0ce2",
+    "src/features/imports/preview.test.ts": "0c71f472c9ba109475c6f1013b9b4c735b7055ac2edff56a3becc70cbc591e4d",
+    "src/features/imports/preview.ts": "c6da38dfc9b61d2e3fcfc8d5b63082d39d12a3555ee41be8eda3bb0eb045bb1a",
+    "src/features/imports/schemas.ts": "fb096360b2479c1ad646a0783e55d370c37d7db57bb392fa18911f1f959dffb9",
+    "src/lib/development-preview.ts": "03bf08f2fa9d75b38849606a3ad820bc52652b245a2cddde32ff8e50fd00ddab",
+    "tests/e2e/import-preview.test.mjs": "961dfcf84c8e153fa42370d7796de0aed9ed9f302c4907f547fb9b8cb4ecb387",
+    "scripts/test-import-preview.mjs": "450632b587495aa2b72ed53308bd6b5b59b2fa6a28f97bda253fd5a7fe93bcaa",
+    ".github/workflows/ci-cd.yml": "fe206484c0dda1eae14ce2ffe900d0bbcec6d71785ee5482d3f8845b182ad2b1"
+  },
+  "design_approved": "2026-12-02",
+  "unit": {
+    "pass": 18,
+    "fail": 0
+  },
+  "isolated_chrome": {
+    "pass": 1,
+    "fail": 0,
+    "database_used": false
+  },
+  "develop_integrated": "541299aef3f9ab0f5425bf169ea11d00c58093cc",
+  "pipeline_controls": {
+    "pass": 104,
+    "fail": 0
+  }
+}

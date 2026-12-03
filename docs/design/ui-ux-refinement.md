@@ -324,6 +324,22 @@ Nueva bandeja Evidencias autorizadas para Presidencia/Secretaría/Comisión en s
 - Historial con fechas del centro de México y nombres de sanciones en español. Una resolución existente ya no se presenta como propuesta pendiente.
 - Botones de consulta con superficie y texto semánticos; cierre del detalle identificado.
 - No se modificaron datos de demostración ni se verificó almacenamiento remoto. La revisión visual de estos cambios queda pendiente.
+
+## PDGLD-171 — Vista personal de importación (29/11/2026)
+
+Preparación local en `feat/PDGLD-171-importacion-vista-previa`, antes de revisión del commit o del equipo. Ruta `/dev/imports`, solo desarrollo; se reutilizan ManagementShell, ManagementPageHeader, ProcessSteps, SelectField, FormDialog, estilos y temas del Gestor. Cuatro etapas: archivo/contexto, mapeo, filas y resumen. Cuenta, catálogos, coincidencias y confirmación son sintéticos y se identifican en pantalla; CSV/XLSX se leen realmente en memoria del navegador, sin solicitudes a APIs ni persistencia.
+
+Los candidatos se llaman «listas para revisar», nunca válidos/aplicados. Duplicados, errores y ambigüedades se excluyen de la selección. Datos originales y normalizados se expanden por fila, conservando el número original. Confirmación explícitamente simulada con reconocimiento, Escape y retorno al disparador; retroceder conserva captura, y cambiar archivo pide descarte. Resumen JSON sin celdas privadas, recuperable en la pestaña. El encabezado y los avisos separan captura de estado oficial; el modo de carga/error/vacío/denegación de los ejemplos se identifica como simulado.
+
+La evidencia Chrome y los límites de la comprobación están en `docs/validation/pdgld171-preview.md`; contrato, servicios inventariados y decisiones pendientes con Víctor en `docs/architecture/import-preview.md`. No se añaden navegación o permisos de producción ni efectos de PDGLD-172. La usuaria prueba primero el diseño y decide si le gusta; no hay commit/PR/revisión al equipo ni transiciones Jira en este punto.
+
+### PDGLD-171 — Descarga única de ejemplos (02/12/2026)
+
+A petición de la usuaria, los dos controles CSV/XLSX se sustituyen por «Descargar archivo de prueba». Abre FormDialog con SelectField para elegir formato, sin selección implícita; «Descargar» se habilita al elegir. CSV y XLSX conservan el mismo contenido sintético. El diálogo cierra tras iniciar la descarga y devuelve el foco al disparador; Escape/Cancelar no descarga. Se mantienen las vistas sin commit, pendientes de revisión personal. El worktree se actualizó por fast-forward a develop 0c6e7ca, conservando el trabajo local y el registro de refinamiento de ambas entregas.
+
+### PDGLD-171 — Aprobación visual (02/12/2026)
+
+La usuaria confirmó «ya lo apruebo» después del ajuste de descarga única. Se prepara el commit local y su revisión; no se publica ni se solicita revisión al equipo hasta que ella lo indique. Los acuerdos de contrato pendientes con Víctor y los efectos de PDGLD-172 permanecen fuera de esta aceptación visual.
 ## Pagos manuales · PDGLD-177/178 · 29/11/2026
 
 El detalle del cargo conserva su composición y sitúa los movimientos junto al saldo, antes del historial de modificaciones. Tesorería registra el pago desde ese contexto; un acceso de solo lectura no recibe el expediente privado. Se reutilizan ManagementShell, FormDialog, SelectField, ProcessSteps, Geist y tokens vigentes, sin nuevas paletas o layouts.

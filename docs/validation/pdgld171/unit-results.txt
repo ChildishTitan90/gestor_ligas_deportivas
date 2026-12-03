@@ -1,0 +1,29 @@
+
+> gestor_ligas_deportivas@0.1.0 test:import-preview
+> node --import tsx --test src/features/imports/preview.test.ts src/features/auth/components/session-activity.test.mjs
+
+✔ guarda exacta: development permite solo la ruta de preview (0.722208ms)
+✔ entrar limpia listeners y ambos temporizadores; salir reinicia la consulta y listeners (71.454375ms)
+✔ navegar con sesión pendiente la aborta y no programa reintentos en preview (15.781083ms)
+✔ también cancela CSRF pendiente y no envía actividad después de navegar (15.7185ms)
+✔ producción y test no omiten el monitor al visitar la misma ruta (22.350167ms)
+✔ revocar la sesión conserva el resultado público de confirmación; gestión sigue redirigiendo (16.480458ms)
+✔ vencer la sesión en captura permite reautenticar sin abandonar el borrador (18.135333ms)
+✔ otra cuenta tras vencer la sesión retira la captura anterior de la pantalla (18.4635ms)
+✔ MFA conserva solo el acuse de entrega única tras revocación; las demás pantallas siguen redirigiendo (37.170041ms)
+✔ PDGLD-171: solo la vista local exacta evita actividad; producción y otras rutas conservan sesión (17.825792ms)
+✔ CSV conserva comillas, saltos y valores originales; normaliza sin alterar el archivo (1.388125ms)
+✔ duplicados bloquea todas las apariciones; ambigüedad no fusiona ni se marca lista (1.064625ms)
+✔ CSV vacío, malformado, extensión engañosa, exceso y encabezados duplicados no producen vista (0.528875ms)
+✔ mapeo ausente o reutilizado bloquea la generación; fórmulas se tratan como errores (0.21875ms)
+✔ referencias de equipo/club ajenas al catálogo sintético no pasan a listas (0.141959ms)
+✔ filas vacías no cambian la referencia a la fila original (0.134125ms)
+✔ contrato de confirmación rechaza filas repetidas, campos ajenos y selección vacía (87.121833ms)
+ℹ tests 17
+ℹ suites 0
+ℹ pass 17
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 895.208042
