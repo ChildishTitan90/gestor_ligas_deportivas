@@ -18,10 +18,13 @@ read.push('regulation_articles', 'sanction_types', 'team_withdrawals', 'billing_
   'match_statuses', 'match_status_transitions', 'match_status_history', 'official_documents', 'publications', 'season_awards', 'season_breaks',
   'standing_versions', 'venue_loans', 'venues', 'venue_availability', 'venue_reservations', 'home_venue_assignments', 'governing_bodies', 'positions', 'appointments');
 read.push('disciplinary_rulings', 'case_evidence');
+read.push('appeals', 'appeal_decisions');
 read.push('brackets', 'bracket_matches');
 // En dependencias solo se consultan identidad/contexto para COUNT y joins.
 // No se necesitan importaciones, contenido de documentos ni resultados completos.
 const readColumns = {
+  appeals: ['id','ruling_id','suspends_sanction'],
+  appeal_decisions: ['appeal_id','outcome'],
   disciplinary_rulings: ['id','case_id','version_number','decision','reason','issued_at','decided_by','replaces_ruling_id'],
   case_evidence: ['id','case_id','file_id'],
   team_withdrawals: ['id', 'article_id', 'season_team_id'],
@@ -203,7 +206,7 @@ readColumns.season_breaks.push('starts_at','ends_at','reason');
 readColumns.venue_loans.push('venue_id','club_id','status','approved_by','approved_at');
 export const schedulingLoanWindowColumns = Object.freeze(['requested_by','requested_windows']);
 insert.schedule_proposals = ['id','season_id','matchday_id','created_by','competition_rule_id','parameters','conflicts','created_at','status','version'];
-// PDGLD-176: backend de cargos. No concede registro de pagos ni mutación del origen.
+// PDGLD-176: backend de cargos, sin mutación del origen.
 read.push('charge_concepts');
 readColumns.billing_plans = ['id','season_id','club_id','season_team_id','charge_concept_id','amount','frequency','starts_at','ends_at','created_by'];
 insert.billing_plans = ['season_id','club_id','season_team_id','charge_concept_id','amount','frequency','starts_at','ends_at','created_by'];
@@ -213,7 +216,17 @@ insert.audit_logs.push('correlation_id');
 lock.push('billing_plans');
 read.push('billing_automation_policies');
 insert.billing_automation_policies = ['id','season_id','kind','revision','enabled','amount','due_days','first_matchday','last_matchday','created_by','reason','request_hash'];
-insert.charges.push('automation_source','automation_policy_id');
+insert.charges.push('automation_source','automation_policy_id','sanction_id');
+// PDGLD-178: movimientos inmutables. Son ACL del backend; RF22 sigue autorizando
+// a la persona y su ámbito en cada operación y consulta de comprobantes.
+insert.payments = ['id','charge_id','reference_number','amount','paid_at','method','receipt_file_id','recorded_by','external_reference','replaces_payment_id','created_at'];
+insert.payment_voids = ['id','payment_id','reason','authorized_by','created_at'];
+read.push('payment_submissions','billing_bank_accounts');
+insert.payment_submissions=['id','charge_id','submitted_by','input_hash','amount','paid_on','external_reference','receipt_file_id','reason','created_at','status'];
+update.payment_submissions=['status','reviewed_by','reviewed_at','review_reason','review_key','review_hash','payment_id'];
+lock.push('payment_submissions');
+insert.billing_bank_accounts=['league_id','bank','beneficiary','clabe','revision','updated_by','updated_at'];
+update.billing_bank_accounts=['bank','beneficiary','clabe','revision','updated_by','updated_at'];
 readColumns.competition_stages.push('format');
 // Aprobación del calendario existente: materializa partidos dentro de su transacción.
 insert.matches = ['season_id','group_id','matchday_id','number','home_team_id','away_team_id','venue_id','starts_at','ends_at','reserved_until','status_id','schedule_proposal_id'];

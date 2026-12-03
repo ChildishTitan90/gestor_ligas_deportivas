@@ -193,8 +193,13 @@ test("PDGLD-54: autorización dinámica, ámbitos coherentes y delegación limit
         { kind: "charge-approval", chargeId: resources.charge.id })));
       await denied(db.$transaction((tx) => assertSeparationOfDuties(tx, other.id,
         { kind: "charge-approval", chargeId: resources.charge.id })));
-      const payment = await write((tx) => tx.payments.create({ data: { charge_id: resources.charge.id, amount: 100,
-        paid_at: new Date(), method: "CASH", recorded_by: actor.id, reference_number: `payment-${suffix}` } }));
+      const payment = await write(async tx => {
+        // Metadatos de fixture para separación de funciones; no acredita Storage.
+        const proof = await tx.files.create({ data: { storage_key: `fixture-auth/${suffix}`, original_name: "Comprobante ficticio de autorización",
+          mime_type: "application/pdf", size_bytes: BigInt(1), uploaded_by: actor.id } });
+        return tx.payments.create({ data: { charge_id: resources.charge.id, amount: 100,
+          paid_at: new Date(), method: "CASH", recorded_by: actor.id, reference_number: `payment-${suffix}`, receipt_file_id: proof.id } });
+      });
       await db.$transaction((tx) => assertSeparationOfDuties(tx, actor.id,
         { kind: "charge-approval", chargeId: resources.charge.id }));
       await db.$transaction((tx) => assertSeparationOfDuties(tx, other.id,

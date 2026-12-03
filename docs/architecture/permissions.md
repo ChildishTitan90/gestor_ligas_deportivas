@@ -14,7 +14,7 @@ Este documento y `prisma/permissions-data.ts` entregan PDGLD-55. El motor es PDG
 
 ## Representación y contrato para Víctor
 
-`INITIAL_PERMISSION_GRANTS` contiene **127 entradas**, una por combinación de `roleCode`, `module`, `action`.
+El catálogo original de RF22 tenía **127 entradas**. El `INITIAL_PERMISSION_GRANTS` vigente contiene **130**, una por combinación de `roleCode`, `module`, `action`: PDGLD-78 añade cuatro concesiones de `payment-submissions` (CREATE/READ contextuales al delegado y READ/APPROVE a Tesorería) y retira `billing:READ` de Secretaría por corrección expresa de Víctor. Los apartados de comprobación original de PDGLD-55 que siguen conservan su referencia histórica de 127.
 Cada entrada incluye `contextOnly` y `ersReference` con página, fila, columna, contenido y nota de origen.
 Los saltos de línea de las celdas se normalizan; se conserva la separación relevante en `C* R`, `C U*` y `C R*`.
 

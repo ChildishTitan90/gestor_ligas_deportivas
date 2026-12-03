@@ -8,6 +8,15 @@
 @keyframes ine-capture-confirm { from { opacity:0; transform:scale(.8); } to { opacity:1; transform:scale(1); } }
 @media(prefers-reduced-motion:reduce) { .ine-capture-check { animation:none; } }
 .ine-guide-card { position:relative; width:min(72%,240px); aspect-ratio:1.58; transform-style:preserve-3d; }
+/* Mismo giro y caras de la guía INE, controlado por foco y sin movimiento automático. */
+.payment-demo-card-scene { perspective:1000px; padding:8px 0; }
+.payment-demo-card { width:min(100%,340px); margin-inline:auto; transition:transform 520ms cubic-bezier(.2,.7,.2,1); }
+.payment-demo-card[data-back="true"] { transform:rotateY(180deg); }
+.payment-demo-card .ine-guide-face { padding:20px; gap:12px; }
+.payment-demo-card-front { background:var(--sidebar); color:var(--sidebar-foreground); border-color:var(--accent); }
+.payment-demo-card-front p { margin:0; }
+.payment-demo-card-reverse { background:var(--surface); color:var(--foreground); }
+@media(prefers-reduced-motion:reduce) { .payment-demo-card { transition:none; } }
 .ine-guide-card-back { transform:rotateY(180deg); animation:ine-guide-turn 520ms cubic-bezier(.2,.7,.2,1) both; }
 @keyframes ine-guide-turn { from { transform:rotateY(0deg); } to { transform:rotateY(180deg); } }
 .ine-guide-face { position:absolute; inset:0; display:flex; flex-direction:column; justify-content:space-between; gap:12px; padding:18px; border:1px solid var(--accent); border-radius:14px; background:var(--surface); color:var(--foreground); backface-visibility:hidden; -webkit-backface-visibility:hidden; }
