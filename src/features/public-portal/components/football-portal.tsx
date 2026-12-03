@@ -11,6 +11,7 @@ export type FootballPublication = { version: string; updatedAt: string; competit
 type PortalState = { kind: "published"; data: FootballPublication } | { kind: "empty" | "error" | "denied" };
 
 function formatDate(value: string) { const date = new Date(value); return Number.isNaN(date.valueOf()) ? value : new Intl.DateTimeFormat("es-MX", { dateStyle: "medium", timeStyle: "short", timeZone: "America/Mexico_City" }).format(date); }
+function localDate(value: string) { const parts = new Intl.DateTimeFormat("en", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "America/Mexico_City" }).formatToParts(new Date(value)); const get = (type: string) => parts.find(part => part.type === type)?.value ?? ""; return `${get("year")}-${get("month")}-${get("day")}`; }
 
 function EmptyState({ kind }: { kind: "empty" | "error" | "denied" }) {
   const messages = {
@@ -29,7 +30,7 @@ export function FootballPortal({ showSignIn, state = { kind: "empty" } }: { show
   const data = state.kind === "published" ? state.data : null;
   const categories = useMemo(() => [...new Set(data?.matches.map(match => match.category) ?? [])].sort(), [data]);
   const teams = useMemo(() => [...new Set(data?.matches.flatMap(match => [match.home, match.away]) ?? [])].sort(), [data]);
-  const matches = data?.matches.filter(match => (!category || match.category === category) && (!team || match.home === team || match.away === team) && (!date || match.date?.slice(0, 10) === date)) ?? [];
+  const matches = data?.matches.filter(match => (!category || match.category === category) && (!team || match.home === team || match.away === team) && (!date || (match.date && localDate(match.date) === date))) ?? [];
   const selected = data?.matches.find(match => match.id === selectedId);
   return <>
     <header className="mb-8 flex flex-wrap items-end justify-between gap-5"><div><p className="text-sm text-muted">Portal público de fútbol</p><h1 className="mt-2 text-3xl font-semibold tracking-tight text-primary sm:text-4xl">{data?.competition ?? "Fútbol"}</h1><p className="mt-2 text-sm text-muted">{data ? `${data.season} · Versión vigente ${data.version} · Actualizado ${formatDate(data.updatedAt)}` : "Partidos, resultados y posiciones oficiales"}</p></div>{showSignIn && <ActionLink href="/login" variant="secondary">Iniciar sesión</ActionLink>}</header>

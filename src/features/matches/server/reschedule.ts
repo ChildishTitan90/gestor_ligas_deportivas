@@ -13,6 +13,7 @@ import { rescheduleSchema } from "../schemas";
 import { MatchTransitionError } from "../transition-rules";
 import { assertPlayoffDate } from "./playoff-date";
 import { playoffVenueAllowed } from "./playoff-venue";
+import { syncPublishedScheduleInTransaction } from "@/features/public-portal/server/schedule-publications";
 
 const policySchema=z.object({complexOnlyFinalRounds:z.number().int().nonnegative().optional(),
   scheduling:z.object({venueStages:z.array(z.object({fromRound:z.number().int().positive(),toRound:z.number().int().positive(),venueIds:z.array(z.uuid()).min(1)}))}).optional()}).passthrough();
@@ -129,5 +130,6 @@ export async function rescheduleAbsentMatchInTransaction(tx:Prisma.TransactionCl
       pdfVersion=await captureUpdatedSchedule(tx,seasons[0].proposal_id,actorId,input.reason);
   }
   await chargeScheduledMatchesInTransaction(tx, match.season_id, undefined, match.id);
+  await syncPublishedScheduleInTransaction(tx, match.id, actorId);
   return {operationId:input.operationId,matchId:match.id,appliedVersion:input.expectedVersion+1,replayed:false,pdfVersion};
 }

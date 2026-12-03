@@ -6,6 +6,7 @@ import { transitionSchema } from "../schemas";
 import { assertReplay, assertTransition, MatchTransitionError, receiptDto, type TransitionReceipt } from "../transition-rules";
 import { captureUpdatedSchedule } from "@/features/scheduling/server/updated-schedule-pdf";
 import { storedProposalSchema } from "@/features/scheduling/stored-proposal";
+import { syncPublishedScheduleInTransaction } from "@/features/public-portal/server/schedule-publications";
 
 /** Interno: actorId procede de la sesión; el llamador proporciona una transacción. */
 export async function transitionMatchInTransaction(tx: Prisma.TransactionClient, actorId: string, raw: unknown) {
@@ -114,6 +115,7 @@ export async function transitionMatchInTransaction(tx: Prisma.TransactionClient,
     RETURNING created_at
   `;
   if (input.toStatus === "SCHEDULED") await chargeScheduledMatchesInTransaction(tx, match.season_id, undefined, match.id);
+  if (["UNSCHEDULED", "CANCELED"].includes(input.toStatus)) await syncPublishedScheduleInTransaction(tx, match.id, actorId);
   return receiptDto({ id: input.operationId, matchId: match.id, actorId, fromStatus: status.code,
     toStatus: input.toStatus, expectedVersion: input.expectedVersion, reason: input.reason, createdAt: history[0].created_at }, false);
 }
