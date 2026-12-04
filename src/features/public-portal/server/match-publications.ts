@@ -2,10 +2,12 @@ import "server-only";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { getPrisma } from "@/server/db/prisma";
-import { assertPermission, AuthorizationError, getPermissionGrants } from "@/server/auth/authorization";
+import { AuthorizationError } from "@/server/auth/authorization";
+import { assertPortalAuthority, portalGrants } from "./portal-access";
 import type { ReportDemoData } from "@/features/match-reports/types";
 import { projectConfirmedReport } from "../report-projection";
 import type { PublicMatch } from "../components/football-portal";
+import { publicationSourceMatches } from "./publication-versions";
 
 type Snapshot = { formatVersion: 1; source: { reportId: string; reportVersion: number; resultVersion: number; matchVersion: number }; match: PublicMatch };
 
@@ -42,8 +44,8 @@ export async function buildOfficialMatchSnapshotInTransaction(tx: Prisma.Transac
       JOIN sports_management.season_teams a ON a.id=m.away_team_id JOIN sports_management.teams at ON at.id=a.team_id
       LEFT JOIN sports_management.venues v ON v.id=m.venue_id WHERE m.id=${matchId}::uuid`;
     if (!meta) throw new MatchPublicationError("OFFICIAL_REPORT_UNAVAILABLE");
-    const events = await tx.$queryRaw<{ id: string; minute: number | null; label: string; team: string | null; player: string | null; code: string }[]>`
-      SELECT e.id,e.minute,t.name AS label,tm.name AS team,
+    const events = await tx.$queryRaw<{ id: string; minute: number | null; second: number | null; label: string; team: string | null; player: string | null; code: string }[]>`
+      SELECT e.id,e.minute,e.second,t.name AS label,tm.name AS team,
         NULLIF(concat_ws(' ',p.first_name,p.paternal_surname,p.maternal_surname),'') AS player,t.code
       FROM sports_management.match_events e JOIN sports_management.event_types t ON t.id=e.event_type_id
       LEFT JOIN sports_management.season_teams st ON st.id=e.season_team_id LEFT JOIN sports_management.teams tm ON tm.id=st.team_id
@@ -59,7 +61,7 @@ export async function buildOfficialMatchSnapshotInTransaction(tx: Prisma.Transac
     const roster = (teamId: string) => lineups.filter(row => row.teamId === teamId).map(row => row.jersey == null ? row.name : `${row.jersey} · ${row.name}`);
     publicMatch = { id: match.id, category: meta.category, round: `Jornada ${meta.matchday}`, home: meta.home, away: meta.away,
       date: match.starts_at?.toISOString() ?? null, venue: meta.venue, status: "Finalizado", homeScore: result.home_score, awayScore: result.away_score,
-      events: events.filter(event => event.team && ["GOAL", "OWN_GOAL", "ASSIST", "CAUTION", "SENDING_OFF", "SUBSTITUTION", "INJURY"].includes(event.code)).map(event => ({ id: event.id, minute: event.minute, label: event.label, team: event.team!, ...(event.player ? { player: event.player } : {}) })),
+      events: events.filter(event => event.team && ["GOAL", "OWN_GOAL", "ASSIST", "CAUTION", "SENDING_OFF", "SUBSTITUTION", "INJURY"].includes(event.code)).map(event => ({ id: event.id, minute: event.minute, ...(event.second == null ? {} : { second: event.second }), code: event.code, label: event.label, team: event.team!, ...(event.player ? { player: event.player } : {}) })),
       lineups: { home: roster(teams.home_team_id), away: roster(teams.away_team_id) } };
   }
   if (publicMatch.homeScore == null || publicMatch.awayScore == null) throw new MatchPublicationError("OFFICIAL_SCORE_REQUIRED");
@@ -83,8 +85,35 @@ export async function syncPublishedMatchInTransaction(tx: Prisma.TransactionClie
   if (sameSource(previous.public_data, current.snapshot)) return previous.id;
   await tx.$queryRaw`SELECT set_config('app.user_id', ${actorId}, true), set_config('app.reason', 'Sincronizar corrección oficial con publicación aprobada', true)`;
   await tx.publications.update({ where:{id:previous.id}, data:{status:"WITHDRAWN"}, select:{id:true} });
-  const updated = await tx.publications.create({ data: { league_id: current.leagueId, season_id: current.seasonId, type:"RESULTS", match_id:matchId, status:"PUBLISHED", public_data:current.snapshot as unknown as Prisma.InputJsonValue, created_by:previous.created_by, reviewed_by:previous.reviewed_by, published_by:previous.published_by, published_at:new Date() }, select:{id:true} });
+  const updated = await tx.publications.create({ data: { league_id: current.leagueId, season_id: current.seasonId, type:"RESULTS", match_id:matchId, status:"PUBLISHED", public_data:current.snapshot as unknown as Prisma.InputJsonValue, source_ref:current.snapshot.source, previous_publication_id:previous.id, created_by:previous.created_by, reviewed_by:previous.reviewed_by, published_by:previous.published_by, published_at:new Date() }, select:{id:true} });
   return updated.id;
+}
+
+/** La aprobación explícita del seguimiento en vivo autoriza sustituirlo por el resultado oficial. */
+export async function publishOfficialFromLiveApprovalInTransaction(tx: Prisma.TransactionClient, matchId: string, actorId: string) {
+  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${matchId}))::text`;
+  const existing = await tx.publications.findFirst({ where: { match_id: matchId, type: "RESULTS", status: "PUBLISHED" }, select: { id: true } });
+  if (existing) return existing.id;
+  // Una revisión específica del resultado tiene prioridad sobre la política general de seguimiento.
+  const pending = await tx.publications.findFirst({ where: { match_id: matchId, type: "RESULTS", status: { in: ["DRAFT", "REVIEW"] } }, select: { id: true } });
+  if (pending) return null;
+  const approved = await tx.publications.findFirst({ where: { match_id: matchId, type: "SCHEDULE", status: "PUBLISHED" }, orderBy: { published_at: "desc" },
+    select: { league_id: true, season_id: true, public_data: true, created_by: true, reviewed_by: true, published_by: true } });
+  const policy = approved?.public_data as { policy?: { liveEvents?: boolean } } | undefined;
+  if (!approved || policy?.policy?.liveEvents !== true || !approved.reviewed_by || !approved.published_by) return null;
+  // Ni quien capturó ni quien confirmó la cédula puede figurar como publicador.
+  const report = await tx.match_reports.findUnique({ where: { match_id: matchId }, select: { captured_by: true } });
+  if (!report) return null;
+  const people = await tx.users.findMany({ where: { id: { in: [...new Set([actorId, report.captured_by, approved.published_by])] } }, select: { id: true, person_id: true } });
+  const publisher = people.find(person => person.id === approved.published_by);
+  if (!publisher || [actorId, report.captured_by].some(id => people.find(person => person.id === id)?.person_id === publisher.person_id)) return null;
+  const current = await buildOfficialMatchSnapshotInTransaction(tx, matchId);
+  if (current.leagueId !== approved.league_id || current.seasonId !== approved.season_id) throw new MatchPublicationError("PUBLICATION_CONTEXT_CHANGED");
+  await tx.$queryRaw`SELECT set_config('app.user_id', ${actorId}, true), set_config('app.reason', 'Publicar resultado oficial bajo política de seguimiento en vivo aprobada', true)`;
+  const published = await tx.publications.create({ data: { league_id: current.leagueId, season_id: current.seasonId, match_id: matchId, type: "RESULTS", status: "PUBLISHED",
+    public_data: current.snapshot as unknown as Prisma.InputJsonValue, source_ref: current.snapshot.source, created_by: approved.created_by, reviewed_by: approved.reviewed_by,
+    published_by: approved.published_by, published_at: new Date() }, select: { id: true } });
+  return published.id;
 }
 
 export async function proposeMatchPublication(actorId: string, matchId: string) {
@@ -93,9 +122,7 @@ export async function proposeMatchPublication(actorId: string, matchId: string) 
     const match = await tx.matches.findUnique({ where: { id: matchId }, select: { season_id: true } });
     if (!match) throw new MatchPublicationError("INVALID_MATCH");
     const season = await tx.seasons.findUniqueOrThrow({ where: { id: match.season_id }, select: { league_id: true } });
-    const grants = await assertPermission(tx, actorId, { module: "portal", action: "CREATE", context: { leagueId: season.league_id, seasonId: match.season_id, matchId } });
-    const schedulerRole = await tx.roles.findFirst({ where: { id: { in: grants.map(grant => grant.roleId) }, code: "SCHEDULER" }, select: { id: true } });
-    if (!schedulerRole) throw new AuthorizationError();
+    await assertPortalAuthority(tx, actorId, "CREATE", { leagueId: season.league_id, seasonId: match.season_id, matchId });
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${matchId}))::text`;
     const lockedSource = await buildOfficialMatchSnapshotInTransaction(tx, matchId);
     const previous = await tx.publications.findMany({ where: { match_id: matchId, type: "RESULTS" }, select: { id: true, status: true, public_data: true }, orderBy: { created_at: "desc" } });
@@ -104,7 +131,7 @@ export async function proposeMatchPublication(actorId: string, matchId: string) 
     const pending = previous.some(row => ["DRAFT", "REVIEW"].includes(row.status));
     if (pending) throw new MatchPublicationError("PENDING_PUBLICATION_EXISTS");
     await tx.$queryRaw`SELECT set_config('app.user_id', ${actorId}, true), set_config('app.reason', 'Proponer resultado oficial para publicación', true)`;
-    const created = await tx.publications.create({ data: { league_id: lockedSource.leagueId, season_id: lockedSource.seasonId, type: "RESULTS", match_id: matchId, status: "DRAFT", public_data: lockedSource.snapshot as unknown as Prisma.InputJsonValue, created_by: actorId }, select: { id: true } });
+    const created = await tx.publications.create({ data: { league_id: lockedSource.leagueId, season_id: lockedSource.seasonId, type: "RESULTS", match_id: matchId, status: "DRAFT", public_data: lockedSource.snapshot as unknown as Prisma.InputJsonValue, source_ref: lockedSource.snapshot.source, created_by: actorId }, select: { id: true } });
     return created.id;
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 }
@@ -112,14 +139,14 @@ export async function proposeMatchPublication(actorId: string, matchId: string) 
 export async function approveMatchPublication(actorId: string, publicationId: string) {
   if (!z.uuid().safeParse(publicationId).success) throw new MatchPublicationError("INVALID_PUBLICATION");
   return getPrisma().$transaction(async tx => {
-    const publication = await tx.publications.findUnique({ where: { id: publicationId }, select: { id: true, match_id: true, type: true, status: true, public_data: true, league_id: true, season_id: true } });
+    const publication = await tx.publications.findUnique({ where: { id: publicationId }, select: { id: true, match_id: true, type: true, status: true, public_data: true, source_ref: true, league_id: true, season_id: true } });
     if (!publication || publication.type !== "RESULTS" || !publication.match_id || !publication.season_id) throw new MatchPublicationError("PUBLICATION_NOT_FOUND");
-    await assertPermission(tx, actorId, { module: "portal", action: "APPROVE", context: { leagueId: publication.league_id, seasonId: publication.season_id, matchId: publication.match_id } });
+    await assertPortalAuthority(tx, actorId, "APPROVE", { leagueId: publication.league_id, seasonId: publication.season_id, matchId: publication.match_id });
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${publication.match_id}))::text`;
-    if (publication.status === "REVIEW" && publication.id) return publication.id;
-    if (publication.status !== "DRAFT") throw new MatchPublicationError("PUBLICATION_STATE_CHANGED");
     const current = await buildOfficialMatchSnapshotInTransaction(tx, publication.match_id);
-    if (!sameSource(publication.public_data, current.snapshot)) throw new MatchPublicationError("SOURCE_CHANGED");
+    if (!publicationSourceMatches(publication.source_ref, publication.public_data, current.snapshot)) throw new MatchPublicationError("SOURCE_CHANGED");
+    if (publication.status === "REVIEW") return publication.id;
+    if (publication.status !== "DRAFT") throw new MatchPublicationError("PUBLICATION_STATE_CHANGED");
     await tx.$queryRaw`SELECT set_config('app.user_id', ${actorId}, true), set_config('app.reason', 'Aprobar revisión del resultado oficial', true)`;
     await tx.publications.update({ where: { id: publication.id }, data: { status: "REVIEW", reviewed_by: actorId } });
     return publication.id;
@@ -129,26 +156,27 @@ export async function approveMatchPublication(actorId: string, publicationId: st
 export async function publishMatchPublication(actorId: string, publicationId: string) {
   if (!z.uuid().safeParse(publicationId).success) throw new MatchPublicationError("INVALID_PUBLICATION");
   return getPrisma().$transaction(async tx => {
-    const publication = await tx.publications.findUnique({ where: { id: publicationId }, select: { id: true, match_id: true, type: true, status: true, public_data: true, league_id: true, season_id: true, created_by: true, reviewed_by: true } });
+    const publication = await tx.publications.findUnique({ where: { id: publicationId }, select: { id: true, match_id: true, type: true, status: true, public_data: true, source_ref: true, league_id: true, season_id: true, created_by: true, reviewed_by: true } });
     if (!publication || publication.type !== "RESULTS" || !publication.match_id || !publication.season_id) throw new MatchPublicationError("PUBLICATION_NOT_FOUND");
-    await assertPermission(tx, actorId, { module: "portal", action: "PUBLISH", context: { leagueId: publication.league_id, seasonId: publication.season_id, matchId: publication.match_id } });
+    await assertPortalAuthority(tx, actorId, "PUBLISH", { leagueId: publication.league_id, seasonId: publication.season_id, matchId: publication.match_id });
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${publication.match_id}))::text`;
+    const current = await buildOfficialMatchSnapshotInTransaction(tx, publication.match_id);
+    if (!publicationSourceMatches(publication.source_ref, publication.public_data, current.snapshot)) throw new MatchPublicationError("SOURCE_CHANGED");
     if (publication.status === "PUBLISHED") return publication.id;
     if (publication.status !== "REVIEW" || !publication.reviewed_by) throw new MatchPublicationError("APPROVAL_REQUIRED");
     const people = await tx.users.findMany({ where: { id: { in: [actorId, publication.created_by] } }, select: { id: true, person_id: true } });
     if (people.length !== 2 || people[0].person_id === people[1].person_id) throw new AuthorizationError();
-    const current = await buildOfficialMatchSnapshotInTransaction(tx, publication.match_id);
-    if (!sameSource(publication.public_data, current.snapshot)) throw new MatchPublicationError("SOURCE_CHANGED");
+    const previous = await tx.publications.findFirst({ where: { match_id: publication.match_id, type: "RESULTS", published_at: { not: null } }, orderBy: { published_at: "desc" }, select: { id: true } });
     await tx.$queryRaw`SELECT set_config('app.user_id', ${actorId}, true), set_config('app.reason', 'Publicar resultado oficial aprobado', true)`;
     await tx.publications.updateMany({ where: { match_id: publication.match_id, type: "RESULTS", status: "PUBLISHED" }, data: { status: "WITHDRAWN" } });
-    await tx.publications.update({ where: { id: publication.id }, data: { status: "PUBLISHED", published_by: actorId, published_at: new Date() } });
+    await tx.publications.update({ where: { id: publication.id }, data: { status: "PUBLISHED", published_by: actorId, published_at: new Date(), previous_publication_id: previous?.id ?? null } });
     return publication.id;
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 }
 
 export async function listMatchPublicationsForActor(actorId: string) {
   return getPrisma().$transaction(async tx => {
-    const grants = (await Promise.all(["CREATE", "APPROVE", "PUBLISH"].map(action => getPermissionGrants(tx, actorId, "portal", action as "CREATE" | "APPROVE" | "PUBLISH")))).flat();
+    const grants = await portalGrants(tx, actorId);
     if (!grants.length) throw new AuthorizationError();
     const leagueIds = [...new Set(grants.flatMap(grant => grant.leagueId ? [grant.leagueId] : []))];
     const global = grants.some(grant => !grant.leagueId && !grant.clubId && !grant.contextOnly);
@@ -159,13 +187,13 @@ export async function listMatchPublicationsForActor(actorId: string) {
 
 export async function listOfficialMatchesForPortal(actorId: string) {
   return getPrisma().$transaction(async tx => {
-    const grants = (await Promise.all(["CREATE", "APPROVE", "PUBLISH"].map(action => getPermissionGrants(tx, actorId, "portal", action as "CREATE" | "APPROVE" | "PUBLISH")))).flat();
-    if (!grants.length) throw new AuthorizationError();
+    const grants = await portalGrants(tx, actorId, ["CREATE"]);
+    if (!grants.length) return [];
     const global = grants.some(grant => !grant.leagueId && !grant.clubId && !grant.contextOnly);
     const leagueIds = grants.flatMap(grant => grant.leagueId ? [grant.leagueId] : []);
     const filter = global ? Prisma.empty : Prisma.sql`AND s.league_id IN (${Prisma.join((leagueIds.length ? leagueIds : ["00000000-0000-0000-0000-000000000000"]).map(id => Prisma.sql`${id}::uuid`))})`;
-    return tx.$queryRaw<{ id: string; home: string; away: string; season: string; matchday: number }[]>`
-      SELECT m.id, ht.name AS home, at.name AS away, s.name AS season, md.number AS matchday
+    return tx.$queryRaw<{ id: string; leagueId: string; home: string; away: string; season: string; matchday: number }[]>`
+      SELECT m.id, s.league_id AS "leagueId", ht.name AS home, at.name AS away, s.name AS season, md.number AS matchday
       FROM sports_management.matches m
       JOIN sports_management.seasons s ON s.id=m.season_id
       JOIN sports_management.match_statuses ms ON ms.id=m.status_id
@@ -180,9 +208,6 @@ export async function listOfficialMatchesForPortal(actorId: string) {
 
 export async function canAccessMatchPublications(actorId: string) {
   return getPrisma().$transaction(async tx => {
-    for (const action of ["CREATE", "APPROVE", "PUBLISH"] as const) {
-      if ((await getPermissionGrants(tx, actorId, "portal", action)).length) return true;
-    }
-    return false;
+    return (await portalGrants(tx, actorId)).length > 0;
   });
 }

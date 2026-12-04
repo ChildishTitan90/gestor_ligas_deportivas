@@ -47,7 +47,7 @@ const readColumns = {
   bracket_matches: ['id','bracket_id','match_id','leg_number'],
   match_status_transitions: ['id', 'from_status_id', 'to_status_id', 'role_id'],
   match_status_history: ['id', 'match_id', 'previous_status_id', 'new_status_id', 'user_id', 'reason', 'expected_version', 'created_at'],
-  official_documents: ['id', 'season_id'], publications: ['id','league_id','season_id','type','match_id','standing_version_id','status','public_data','created_by','reviewed_by','published_by','published_at','created_at'],
+  official_documents: ['id', 'season_id'], publications: ['id','league_id','season_id','type','match_id','standing_version_id','status','public_data','source_ref','previous_publication_id','created_by','reviewed_by','published_by','published_at','withdrawn_by','withdrawn_at','withdrawal_reason','created_at'],
   season_awards: ['id', 'season_category_id', 'season_id'], season_breaks: ['id', 'season_id', 'starts_at', 'ends_at'],
   standing_versions: ['id', 'group_id', 'matchday_id', 'competition_rule_id', 'version_number', 'status', 'calculated_at', 'input_fingerprint'], venue_loans: ['id', 'season_id', 'club_id', 'venue_id', 'letter_file_id', 'requested_by', 'request_hash', 'requested_windows', 'status', 'reviewed_by', 'review_reason', 'approved_by', 'approved_at', 'owner_decision_required', 'owner_decision', 'owner_reviewed_by', 'owner_reviewed_at', 'owner_review_reason'],
 };
@@ -174,8 +174,8 @@ read.push('lineups','player_period_participations','match_report_syncs','event_t
 readColumns.standing_entries = ['id','standing_version_id','season_team_id','points','rank','score_for'];
 // Portal: el backend verifica la autorización por liga y proyecta solo la copia publicada.
 // La lectura anónima nunca consulta la cédula privada directamente.
-insert.publications = ['league_id','season_id','type','match_id','status','public_data','created_by'];
-update.publications = ['status','reviewed_by','published_by','published_at'];
+insert.publications = ['league_id','season_id','type','match_id','status','public_data','source_ref','created_by'];
+update.publications = ['status','reviewed_by','published_by','published_at','previous_publication_id','withdrawn_by','withdrawn_at','withdrawal_reason'];
 read.push('match_report_corrections');
 readColumns.match_report_corrections = ['id','match_report_id','previous_version','previous_values','new_values','authorized_by','reason'];
 insert.match_report_corrections = ['id','match_report_id','previous_version','previous_values','new_values','authorized_by','reason'];

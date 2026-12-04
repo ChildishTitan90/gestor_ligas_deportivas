@@ -6,6 +6,23 @@ import { requireOperationalUser } from "@/server/auth/session";
 import { approveMatchPublication, proposeMatchPublication, publishMatchPublication } from "@/features/public-portal/server/match-publications";
 import { correctOfficialScore } from "@/features/match-reports/server/official-score-correction";
 import { advanceSchedulePublication, proposeSchedulePublication } from "@/features/public-portal/server/schedule-publications";
+import { withdrawPublication } from "@/features/public-portal/server/withdraw-publication";
+
+export async function withdrawPublicPublication(formData: FormData) {
+  const actor = await requireOperationalUser();
+  let result = "withdrawn";
+  try {
+    await withdrawPublication(actor.id, {
+      publicationId: String(formData.get("id") ?? ""), reason: String(formData.get("reason") ?? ""),
+    });
+  } catch (error) {
+    result = error instanceof Error && ["INVALID_WITHDRAWAL", "PUBLICATION_STATE_CHANGED", "PUBLICATION_NOT_FOUND"].includes(error.message)
+      ? error.message : "not-allowed";
+  }
+  revalidatePath("/portal/publications");
+  if (result === "withdrawn") revalidatePath("/futbol");
+  redirect(`/portal/publications?result=${result}`);
+}
 
 export async function changeSchedulePublication(formData: FormData) {
   const actor = await requireOperationalUser();
@@ -14,7 +31,7 @@ export async function changeSchedulePublication(formData: FormData) {
   if (typeof id !== "string" || !["propose", "approve", "publish"].includes(String(action))) redirect("/portal/publications?result=invalid");
   let result = "saved";
   try {
-    if (action === "propose") await proposeSchedulePublication(actor.id, id, formData.get("includeVenue") === "on");
+    if (action === "propose") await proposeSchedulePublication(actor.id, id, formData.get("includeVenue") === "on", formData.get("liveEvents") === "on");
     else await advanceSchedulePublication(actor.id, id, action as "approve" | "publish");
   } catch (error) {
     result = error instanceof Error && ["APPROVED_SCHEDULE_REQUIRED", "SCHEDULE_INCOMPLETE", "SOURCE_CHANGED", "PENDING_PUBLICATION_EXISTS", "PUBLICATION_STATE_CHANGED"].includes(error.message) ? error.message : "not-allowed";

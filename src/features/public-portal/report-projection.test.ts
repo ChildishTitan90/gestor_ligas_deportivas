@@ -11,6 +11,7 @@ test("solo proyecta una cédula confirmada y un partido finalizado", () => {
   assert.ok(confirmed.report.confirmedAt);
   const projected = projectConfirmedReport(confirmed);
   assert.ok(projected.events?.every(event => !("description" in event) && !projected.lineups?.home.includes(event.id)));
+  assert.ok(projected.events?.some(event => event.code === "GOAL"));
   assert.deepEqual(Object.keys(projected).sort(), ["events", "lineups", "pitches"]);
   assert.ok(!JSON.stringify(projected).includes("signatures"));
 });

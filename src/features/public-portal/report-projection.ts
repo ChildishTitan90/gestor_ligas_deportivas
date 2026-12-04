@@ -15,7 +15,7 @@ export function projectConfirmedReport(data: ReportDemoData): Pick<PublicMatch, 
     // Incidentes privados y tipos desconocidos no pasan a la cronología pública.
     if (!team || !label || !["GOAL", "OWN_GOAL", "ASSIST", "CAUTION", "SENDING_OFF", "SUBSTITUTION", "INJURY"].includes(event.typeCode)) return [];
     const player = playerName(event.playerId);
-    return [{ id: event.id, minute: event.minute, label, team, ...(player ? { player } : {}) }];
+    return [{ id: event.id, minute: event.minute, ...(event.second == null ? {} : { second: event.second }), code: event.typeCode, label, team, ...(player ? { player } : {}) }];
   }).sort((a, b) => (a.minute ?? Number.MAX_SAFE_INTEGER) - (b.minute ?? Number.MAX_SAFE_INTEGER));
   const lineup = (teamId: string) => data.report.lineups.filter(row => row.selected && row.starter && data.players.some(player => player.id === row.playerId && player.teamId === teamId)).map(row => {
     const name = playerName(row.playerId)!;

@@ -21,7 +21,8 @@ import { startReportMatchInTransaction } from "@/features/matches/server/report-
 import { recordReportNoShowInTransaction } from "@/features/matches/server/report-no-show";
 import { invalidCaptainTransitions } from "../captaincy";
 import { participationTimesSchema } from "@/features/matches/eligibility";
-import { syncPublishedMatchInTransaction } from "@/features/public-portal/server/match-publications";
+import { publishOfficialFromLiveApprovalInTransaction, syncPublishedMatchInTransaction } from "@/features/public-portal/server/match-publications";
+import { syncLiveScheduleInTransaction, syncPublishedScheduleInTransaction } from "@/features/public-portal/server/schedule-publications";
 
 export const digest = (value: unknown): string => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 export const signatureBinding = (draft: ReportDraft): string => digest(unsignedDraft(draftSchema.parse(draft)));
@@ -225,8 +226,13 @@ export async function mutateReportInTransaction(tx: Prisma.TransactionClient, ac
     presentation.match.status = { code: finished.match_statuses.code, label: finished.match_statuses.name, captureAllowed: false };
   }
   await tx.match_reports.update({ where: { id: report.id }, data: { draft_data: { formatVersion: 1, draft, presentation, ...(clock ? { clock } : {}) } as unknown as Prisma.InputJsonValue } });
-  if (effects) await syncPublishedMatchInTransaction(tx, match.id, actorId);
+  if (effects) {
+    await syncPublishedMatchInTransaction(tx, match.id, actorId);
+    await publishOfficialFromLiveApprovalInTransaction(tx, match.id, actorId);
+    await syncPublishedScheduleInTransaction(tx, match.id, actorId);
+  }
   await tx.match_report_syncs.create({ data: { client_id: command.operationId, match_report_id: report.id, user_id: actorId, base_version: command.expectedReportVersion, status: "APPLIED", private_payload: { hash, command, receipt } as unknown as Prisma.InputJsonValue } });
+  if (!effects) await syncLiveScheduleInTransaction(tx, actorId, presentation);
   return receipt;
 }
 
