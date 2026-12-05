@@ -11,7 +11,12 @@ const schema = z.strictObject({ matchId:z.uuid(), operationId:z.uuid(), expected
 /** Corrección administrativa de marcador; la cédula y sus incidencias quedan históricas. */
 export async function correctOfficialScore(actorId:string, raw:unknown) {
   const input=schema.parse(raw);
-  return getPrisma().$transaction(async tx=>{
+  return getPrisma().$transaction(tx=>correctOfficialScoreInTransaction(tx,actorId,input),{isolationLevel:Prisma.TransactionIsolationLevel.Serializable,timeout:30000});
+}
+
+/** Permite verificar el efecto completo dentro de una transacción que el llamador puede revertir. */
+export async function correctOfficialScoreInTransaction(tx:Prisma.TransactionClient, actorId:string, raw:unknown) {
+    const input=schema.parse(raw);
     await lockAuthorization(tx);
     const match=await tx.matches.findUnique({where:{id:input.matchId},select:{id:true,season_id:true,group_id:true,matchday_id:true,stage_id:true,deleted_at:true,status_id:true}});
     if (!match) throw Error('CORRECTION_CONTEXT_INVALID');
@@ -39,5 +44,4 @@ export async function correctOfficialScore(actorId:string, raw:unknown) {
     await recalculateAfterOfficialCorrectionInTransaction(tx,actorId,match.group_id,match.matchday_id);
     await syncPublishedMatchInTransaction(tx,match.id,actorId);
     return {correctionId:input.operationId,replayed:false};
-  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable,timeout:30000});
 }

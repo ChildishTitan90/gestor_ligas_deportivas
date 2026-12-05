@@ -11,9 +11,33 @@
 | Retirada | Exige motivo y guarda responsable y fecha. El portal deja de servir la versión retirada; se invalida `/futbol`. |
 | Archivos | El portal no publica rutas ni claves de almacenamiento ni ofrece descarga de firmas, cédulas o evidencias. Las rutas privadas existentes exigen sesión y autorizan de nuevo el archivo y su recurso aun cuando se invoquen por URL directa. |
 
+## Retirada y datos privados en local (2026-12-04)
+
+`node --conditions=react-server --import tsx scripts/check-portal-withdrawal-local.mts` creó una publicación temporal de resultado con una fuente oficial vigente en `gestor_ligas_dev`, para un partido que antes no aparecía en el portal. La consulta pública y una petición HTTP anónima mostraron ese partido. Secretaría inició una sesión local y usó el formulario real `Retirar publicación` con motivo. La respuesta fue `result=withdrawn`; PostgreSQL guardó estado `WITHDRAWN`, motivo, responsable y fecha. La consulta y una petición HTTP posterior ya no contenían el partido. La respuesta pública incluyó `Cache-Control: no-store`, sin forzar una petición especial sin caché desde el cliente. Al terminar, se eliminó la publicación temporal; las publicaciones previas permanecieron intactas.
+
+La respuesta anónima no contenía el ID de la cédula, el ID del proponente, claves de almacenamiento, campos de firmas ni enlaces a rutas privadas. Peticiones anónimas directas a firma de cédula y documento de jugador respondieron `401` JSON; la ruta de evidencia disciplinaria respondió `403` JSON. Se usaron identificadores de archivo ficticios: esto comprueba rechazo antes de entregar archivos, pero no sustituye la prueba de Storage remoto con un archivo real y cuentas de otros ámbitos.
+
 ## Comprobaciones pendientes
 
-- Ejecutar el recorrido local con sesiones reales, URLs directas y los perfiles sin permiso, incluido otro club y otra liga.
+- Verificar los mismos rechazos en Preview remoto. En local ya se ensayaron formularios firmados con cuentas sin permiso, de otra liga y de delegado de club.
 - Ejecutar las pruebas de PostgreSQL 15 y 17 con el rol limitado y RLS, incluidos reenvíos y concurrencia. Se dejaron para la revisión final solicitada por el PO.
 - Vic debe aplicar `scripts/preview/runtime-plan.mjs` en Preview remoto y comprobar allí lectura, aprobación, publicación, retirada y denegación por URL directa. El cambio local del plan no modifica Preview por sí mismo.
 - Verificar las rutas de archivos privados en Preview con Storage real. No se agregaron archivos públicos al portal.
+
+## Revisión local de acciones denegadas (2026-12-04)
+
+Se ejecutó `node --conditions=react-server --import tsx scripts/check-portal-permissions-local.mts` sobre `gestor_ligas_dev`. Con las cuentas ficticias de Premier se intentó aprobar, publicar y retirar como árbitro; aprobar, publicar y retirar una publicación de otra liga como presidencia o secretaría de Premier; y publicar como el programador que había creado la propuesta. Los siete intentos fueron rechazados. Una comparación de las publicaciones antes y después confirmó que no cambiaron estado, responsables ni datos de retirada. La prueba crea y elimina una publicación y un permiso temporales para aislar la regla del propio proponente.
+
+La URL directa `http://localhost:3000/portal/publications` sin sesión respondió `307` hacia `/login`. El intento del programador se rechazó por falta de permiso. Después se creó una publicación temporal con la fuente oficial vigente y se le dio al proponente un rol de publicación temporal en la misma liga. El servicio rechazó su intento por identidad, mantuvo la versión en `REVIEW` y eliminó tanto la publicación como el rol de prueba.
+
+Se inició sesión en la aplicación con las cuentas locales de árbitro, programador, presidencia y secretaría. El árbitro recibió `404` al abrir directamente `/portal/publications`. El programador vio sus propuestas sin botones de aprobar, publicar o retirar. Presidencia vio `Aprobar`, `Publicar` y `Retirar`; secretaría vio `Publicar` y `Retirar`, pero no `Aprobar`. Se pulsó `Publicar` como secretaría y `Aprobar` como presidencia sobre las versiones antiguas: ambos botones respondieron `SOURCE_CHANGED` y conservaron el estado, porque la fuente oficial ya cambió. Esos clics comprueban el enlace de los botones y el rechazo de versiones obsoletas; la denegación por identidad del proponente quedó comprobada con el servicio y una fuente vigente, no con un clic en pantalla. Se cerró la sesión de demostración al terminar.
+
+Después se ejecutó `node --conditions=react-server --import tsx scripts/check-portal-permissions-local.mts --http`. Con una sesión real de demostración, el proponente tuvo temporalmente el botón `Publicar` sobre una versión vigente y recibió `result=not-allowed` al enviar su formulario; la versión permaneció en revisión. Con la sesión del árbitro, la URL devolvió `404` y los formularios enviados directamente para aprobar, publicar y retirar devolvieron `result=not-allowed`. Un formulario de retirada firmado por secretaría con el identificador de otra liga también fue rechazado. El script comprobó la limpieza de la publicación y el permiso temporales. Ninguna publicación existente cambió de estado.
+
+Con `demo-delegado-a`, asignado a un club de `DEMO Liga de Fútbol Morelia`, se intentó aprobar, publicar y retirar una publicación de esa **misma liga**. Las tres acciones fueron rechazadas: pertenecer a un club no concede autoridad de publicación de liga. Su sesión recibió `404` en `/portal/publications`; al enviar directamente el formulario de retirada con un identificador de su liga recibió `result=not-allowed`. La publicación conservó su estado. Esta prueba también pasó con `--http` y no dejó datos de prueba activos.
+
+## Preview remoto
+
+El 4 de diciembre se comprobó que el proceso local no tiene `PREVIEW_OWNER_URL`, `PREVIEW_CA_CERT_PATH` ni `DATABASE_CA_CERT`, y que la ruta de CA predeterminada apunta a un archivo que no existe en este equipo. `scripts/preview/maintain.mjs` exige la conexión propietaria y la CA del proyecto de pruebas y no carga `.env`; por eso no se puede ejecutar aquí su `check` remoto ni aplicar el plan. El procedimiento y el proyecto permitido están descritos en `docs/validation/PDGLD-81-preview-pending.md`. La prueba local anterior no acredita RLS ni permisos del Preview remoto.
+
+Las 15 pruebas locales de `scripts/preview/connection.test.mjs` y `scripts/ci/production-plans.test.mjs` pasaron: comprueban el proyecto permitido, TLS, la CA y las guardas de migración y provisión. `npm run typecheck` y `git diff --check` también pasaron. Estas pruebas no establecen una conexión a Preview remoto.

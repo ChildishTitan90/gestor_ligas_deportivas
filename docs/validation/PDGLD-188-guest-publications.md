@@ -14,6 +14,16 @@ Fechas: 2026-12-03 y 2026-12-04. Entorno: aplicación local en `http://localhost
 - Se abrió Tottenham Hotspur vs. Arsenal y la pestaña Alineaciones. Los 11 titulares de cada equipo aparecieron en una cancha. Como las copias publicadas antiguas no incluyen posiciones, la pantalla indicó expresamente que la ubicación es ilustrativa. Al seleccionar a Óscar Santos Romero se abrió su ficha con el gol publicado. Las cédulas nuevas que sí incluyen posiciones usan las coordenadas guardadas.
 - Se retiró la lista duplicada bajo la cancha. Los goles publicados de Óscar Santos Romero, Bruno Flores García y Daniel Torres Martínez mostraron su símbolo junto al dorsal. Una prueba del componente comprobó también asistencia, amarilla y roja por doble amarilla; los códigos se conservan en las publicaciones nuevas y las copias anteriores usan sus etiquetas conocidas.
 
+## Recálculo de tabla y corrección oficial del marcador (2026-12-04)
+
+Se ejecutó `node --conditions=react-server --import tsx scripts/check-portal-recalculation-correction-local.mts` contra PostgreSQL local `gestor_ligas_dev`. La base Premier de demostración tenía una tabla publicada, pero su reglamento seguía en borrador y sin parámetros. La prueba agregó temporalmente los parámetros de puntos y desempate y lo aprobó **dentro de una transacción que se revirtió**.
+
+- El servicio de recálculo generó la versión interna 1. La publicación de tabla conservó su identificador de versión, estado y copia de datos; no apareció otra publicación de tabla.
+- Una corrección autorizada por Secretaría cambió el marcador en la transacción y generó una nueva publicación de resultado con la versión incrementada y referencia a la anterior. La publicación anterior quedó retirada. Reenviar la misma operación devolvió el acuse previo sin duplicar corrección ni publicación.
+- Tras revertir la transacción, se comprobó que la consulta pública, las publicaciones y el historial de correcciones seguían exactamente como antes. `npm run typecheck` pasó.
+
+Esta prueba verifica los servicios y sus copias en PostgreSQL local. La corrección exitosa desde la pantalla y la respuesta HTTP pública posterior a una corrección confirmada siguen para el recorrido final; el entorno Preview remoto sigue pendiente de Vic.
+
 ## Alcance pendiente
 
-La comprobación de alternancia entre ligas solo cubre datos sintéticos locales; no demuestra permisos de publicación ni aislamiento en Preview. La publicación y retirada completas, sesiones de los perfiles internos y permisos de Preview remoto se comprobarán en el recorrido integrado final.
+La comprobación de alternancia entre ligas solo cubre datos sintéticos locales; no demuestra aislamiento en Preview. La retirada mediante formulario, su efecto inmediato en la consulta pública y la ausencia de enlaces privados se comprobaron localmente el 4 de diciembre, con el alcance descrito en `PDGLD-187-security.md`. El recorrido completo con Storage y permisos de Preview remoto sigue pendiente de esa conexión.
