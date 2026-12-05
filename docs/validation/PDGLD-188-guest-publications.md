@@ -33,3 +33,20 @@ Se detectó que al abrir un partido el foco caía en el cuerpo de la página. Ah
 ## Alcance pendiente
 
 La comprobación de alternancia entre ligas solo cubre datos sintéticos locales; no demuestra aislamiento en Preview. La retirada mediante formulario, su efecto inmediato en la consulta pública y la ausencia de enlaces privados se comprobaron localmente el 4 de diciembre, con el alcance descrito en `PDGLD-187-security.md`. El recorrido completo con Storage y permisos de Preview remoto sigue pendiente de esa conexión.
+
+## Registro de resultados y versión probada
+
+Versión del código revisada: `157e7046498b709383ef14356db33d759a47137e`, rama `feat/PDGLD-81-portal-publico` (2026-12-04). La evidencia corresponde a esa versión local y a datos de demostración; no es una verificación de la rama integrada ni de Preview remoto.
+
+| Comprobación | Resultado | Alcance |
+| --- | --- | --- |
+| Invitado, liga, versión y filtros | Pasó: solo vio publicaciones vigentes; borrador y revisión no aparecieron. La búsqueda y los filtros por fecha, categoría y equipo funcionaron. | Navegador local y datos sintéticos en PostgreSQL 15. |
+| Retirada y respuesta pública | Pasó: el formulario registró motivo, autor y fecha; la consulta y la respuesta HTTP dejaron de mostrar el resultado retirado. | Sesión local, PostgreSQL 15 y respuesta `Cache-Control: no-store`; detalle en `PDGLD-187-security.md`. |
+| Permisos y URL directa | Pasó para los perfiles locales ensayados, incluido el proponente con permiso temporal de publicación y un delegado de club sin autoridad de liga. | Formularios y servicios locales; sin rol restringido de Preview. |
+| Recálculo y corrección oficial | Pasó: recalcular no alteró la tabla publicada; una corrección autorizada creó una versión nueva del resultado y el reenvío no duplicó el cambio. | Servicio en PostgreSQL 15 dentro de una transacción revertida; falta pulsar la corrección exitosa en pantalla. |
+| Reintentos, concurrencia y versión antigua | Pasó en PostgreSQL 15.19 y 17.12: una versión obsoleta quedó en borrador, y los intentos simultáneos de aprobar, publicar y retirar terminaron en un solo estado válido por paso. | `scripts/check-portal-concurrency-local.mts`, conexión propietaria y copia temporal eliminada en 17; detalle en `PDGLD-187-security.md`. |
+| Móvil, teclado y foco | Pasó en 390 px sin desbordamiento de página; la búsqueda y el detalle se recorrieron con teclado y foco visible. | Navegador local; no se utilizó lector de pantalla. |
+
+Comandos ejecutados para la última versión: `node --conditions=react-server --import tsx scripts/check-portal-concurrency-local.mts` en PostgreSQL 15 y en una copia temporal PostgreSQL 17, `npm run typecheck` y `git diff --check`. La prueba de PostgreSQL 17 usó la misma base sintética copiada en memoria y retiró el contenedor al terminar.
+
+Quedan fuera de esta evidencia: permisos reales de Preview con RLS, archivos en Storage remoto, una corrección oficial exitosa desde la pantalla y una revisión con lector de pantalla. La aplicación de `scripts/preview/runtime-plan.mjs` y su comprobación remota están asignadas a Vic; hasta entonces, los resultados locales no acreditan Preview.
