@@ -24,6 +24,12 @@ Se ejecutó `node --conditions=react-server --import tsx scripts/check-portal-re
 
 Esta prueba verifica los servicios y sus copias en PostgreSQL local. La corrección exitosa desde la pantalla y la respuesta HTTP pública posterior a una corrección confirmada siguen para el recorrido final; el entorno Preview remoto sigue pendiente de Vic.
 
+## Móvil, teclado y foco (2026-12-04)
+
+Con la aplicación local encendida, se revisó `/futbol` como invitado en un ancho de 390 px. La búsqueda, los filtros, el detalle y la alineación se acomodaron sin desplazamiento horizontal de toda la página; la tabla mantiene su propio desplazamiento dentro de la tarjeta. La búsqueda `contraste` ofreció coincidencias: flecha abajo mantuvo el foco en el campo y marcó la primera opción, Enter abrió `DEMO Liga de contraste` y Escape cerró las sugerencias.
+
+Se detectó que al abrir un partido el foco caía en el cuerpo de la página. Ahora entra en `Volver a partidos`, las flechas cambian entre `Cronología` y `Alineaciones` con el panel anunciado por su pestaña, y al volver el foco regresa al encuentro desde el que se abrió. Se comprobó en el navegador con teclado y contorno visible. No se usó un lector de pantalla en esta revisión.
+
 ## Alcance pendiente
 
 La comprobación de alternancia entre ligas solo cubre datos sintéticos locales; no demuestra aislamiento en Preview. La retirada mediante formulario, su efecto inmediato en la consulta pública y la ausencia de enlaces privados se comprobaron localmente el 4 de diciembre, con el alcance descrito en `PDGLD-187-security.md`. El recorrido completo con Storage y permisos de Preview remoto sigue pendiente de esa conexión.

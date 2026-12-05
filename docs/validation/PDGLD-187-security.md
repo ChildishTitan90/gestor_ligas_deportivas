@@ -20,9 +20,15 @@ La respuesta anónima no contenía el ID de la cédula, el ID del proponente, cl
 ## Comprobaciones pendientes
 
 - Verificar los mismos rechazos en Preview remoto. En local ya se ensayaron formularios firmados con cuentas sin permiso, de otra liga y de delegado de club.
-- Ejecutar las pruebas de PostgreSQL 15 y 17 con el rol limitado y RLS, incluidos reenvíos y concurrencia. Se dejaron para la revisión final solicitada por el PO.
+- Repetir concurrencia y reenvíos con el rol limitado y RLS. Las pruebas locales de PostgreSQL 15 y 17 descritas abajo usan los servicios y una conexión propietaria; no acreditan los permisos de Preview.
 - Vic debe aplicar `scripts/preview/runtime-plan.mjs` en Preview remoto y comprobar allí lectura, aprobación, publicación, retirada y denegación por URL directa. El cambio local del plan no modifica Preview por sí mismo.
 - Verificar las rutas de archivos privados en Preview con Storage real. No se agregaron archivos públicos al portal.
+
+## Reintentos, concurrencia y versión obsoleta en PostgreSQL 15 y 17 local (2026-12-04)
+
+Se ejecutó `node --conditions=react-server --import tsx scripts/check-portal-concurrency-local.mts` sobre `gestor_ligas_dev`, PostgreSQL 15.19. Se repitió en PostgreSQL 17.12 con una copia temporal de esa base en un contenedor de memoria, eliminado al terminar. En ambas versiones, el script creó una publicación temporal de resultado y comprobó que una referencia de origen obsoleta devuelve `SOURCE_CHANGED` sin sacar el borrador de `DRAFT`. Luego lanzó dos aprobaciones, dos publicaciones y dos retiradas simultáneas, además de reenviar cada acción. En cada par hubo una operación aceptada y un conflicto de serialización controlado (`P2034`); el reenvío dejó el mismo estado. Solo hubo una publicación vigente del partido, enlazada a la anterior. La retirada conservó motivo, responsable y fecha. Al terminar se restauró la publicación de demostración y la consulta pública coincidió con su estado previo.
+
+Esta prueba cubre las transiciones de servicio con una fuente oficial vigente y el caso de error por versión antigua. No comprueba el rol restringido con RLS.
 
 ## Revisión local de acciones denegadas (2026-12-04)
 
