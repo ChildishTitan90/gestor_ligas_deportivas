@@ -7,6 +7,7 @@ import { noShowSchema } from "./no-show";
 const id = z.uuid();
 export const draftSchema = z.strictObject({
   lineups: z.array(z.strictObject({ playerId: id, teamId: id, selected: z.boolean(), starter: z.boolean(),
+    identityCredentialId: id.optional(),
     participationHalf: z.union([z.literal(1), z.literal(2)]).optional(),
     matchJersey: z.number().int().nonnegative().nullable(), periods: participationTimesSchema })).max(100)
     .refine(rows => new Set(rows.map(r => r.playerId)).size === rows.length, "No repitas jugadores."),

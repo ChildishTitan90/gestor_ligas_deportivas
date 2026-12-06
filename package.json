@@ -54,7 +54,6 @@
     "test:season-identity-history": "node scripts/test-season-identity-history.mjs",
     "test:player-identity-isolated": "node scripts/test-delegate-isolated.mjs --player-identity-correction",
     "test:player-identity-age-isolated": "node scripts/test-delegate-isolated.mjs --player-identity-age",
-
     "recovery:local": "node --conditions=react-server --import tsx scripts/password-recovery-local.mjs",
     "test:password-recovery-isolated": "node scripts/test-password-recovery-isolated.mjs",
     "test:password-recovery-integration": "node scripts/test-auth.mjs --preview-recovery",
@@ -143,7 +142,9 @@
     "test:standings-integration": "node scripts/test-standings-isolated.mjs",
     "test:audit": "node --import tsx --test src/features/audit/projection.test.ts",
     "test:audit:browser": "node --test tests/e2e/audit-workspace.test.mjs",
-    "test:audit:integration": "node scripts/test-audit.mjs --http --browser"
+    "test:audit:integration": "node scripts/test-audit.mjs --http --browser",
+    "test:player-credentials": "node scripts/test-player-credentials-isolated.mjs",
+    "test:player-credentials:journey": "node scripts/test-player-credentials-isolated.mjs --http --browser"
   },
   "dependencies": {
     "@prisma/adapter-pg": "7.10.1",
@@ -155,8 +156,10 @@
     "next": "16.4.6",
     "next-auth": "4.24.15",
     "pdf-lib": "1.17.1",
+    "qrcode": "^1.5.4",
     "react": "19.3.0",
     "react-dom": "19.3.0",
+    "react-qr-code": "^2.2.0",
     "react-signature-canvas": "1.1.0-alpha.2",
     "server-only": "0.0.1",
     "sharp": "0.35.5",
@@ -166,11 +169,13 @@
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "20.19.43",
     "@types/pg": "8.23.1",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "dotenv": "17.4.2",
     "eslint": "9.39.5",
     "eslint-config-next": "16.4.6",
+    "jsqr": "1.4.0",
     "pg": "8.23.1",
     "prisma": "7.10.1",
     "tailwindcss": "4.3.3",
