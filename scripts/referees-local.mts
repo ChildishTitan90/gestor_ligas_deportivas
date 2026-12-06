@@ -90,8 +90,10 @@ try {
   const referee=await mutateRefereeing(actors.comision,register);
   assert.deepEqual(await mutateRefereeing(actors.comision,register),referee);
   const availability=await mutateRefereeing(actors.comision,command("availability",{refereeId:referee.id,expectedVersion:referee.version,startsAt:"2026-12-05T14:00:00Z",endsAt:"2026-12-05T22:00:00Z",available:true}));
-  const interval=(await getRefereeWorkspaceForActor(actors.comision,league,season)).data.availability[0];
-  await mutateRefereeing(actors.comision,command("availability",{refereeId:referee.id,intervalId:interval.id,expectedVersion:availability.version,startsAt:interval.startsAt,endsAt:"2026-12-05T23:00:00Z",available:true}));
+  // La bandeja omite los intervalos vencidos respecto del reloj real. Este
+  // escenario histórico edita el intervalo persistido, aunque CI se ejecute después.
+  const interval=await getPrisma().referee_availability.findFirstOrThrow({where:{referee_id:referee.id,starts_at:new Date("2026-12-05T14:00:00Z"),ends_at:new Date("2026-12-05T22:00:00Z")},select:{id:true,starts_at:true}});
+  await mutateRefereeing(actors.comision,command("availability",{refereeId:referee.id,intervalId:interval.id,expectedVersion:availability.version,startsAt:interval.starts_at.toISOString(),endsAt:"2026-12-05T23:00:00Z",available:true}));
   const proposal=await mutateRefereeing(actors.programador,command("propose",{refereeId:referee.id,matchId:match,expectedMatchVersion:1}));
   await assert.rejects(getPrisma().$transaction(tx=>assertOwnRefereeAssignment(tx,actors.arbitro,match)));
   await assert.rejects(mutateRefereeing(actors.lector,command("approve",{assignmentId:proposal.id,expectedVersion:proposal.version,expectedMatchVersion:1})));

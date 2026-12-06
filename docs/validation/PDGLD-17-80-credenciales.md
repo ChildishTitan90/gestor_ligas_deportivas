@@ -185,3 +185,31 @@ Se eliminó únicamente la excepción de actividad de sesión del prototipo reti
 ## Ajuste posterior del recorrido arbitral
 
 El usuario solicitó retirar «Propuestas de programación» del árbitro salvo que tuviera un uso real. Se revisaron la bandeja y los permisos existentes: es una consulta general de propuestas de liga; REFEREE tiene scheduling:READ limitado al contexto propio. Se excluyen las concesiones contextOnly de esa bandeja, tanto en su capacidad de navegación como en la lectura de página. La cuenta que además tenga una concesión general legítima conserva el acceso; no se filtra por nombre de rol ni se cambia el catálogo RBAC. Los encuentros del árbitro siguen en Cédula arbitral. TypeScript, ESLint y diff --check aprobados; sin validación de sesión real de esta pantalla ni modificaciones de base.
+
+## Corrección de CI del PR #81
+
+Se revisó la ejecución [47612862887](https://github.com/ChildishTitan90/gestor_ligas_deportivas/actions/runs/47612862887), head `45960a2b54ac869bb43ed493a43872cfd1c1d220`. Aplicación y tesorería pasaron. Los seis jobs de migraciones, arbitraje y cédula (PG15/17) fallaron por tres causas compartidas:
+
+1. `seed.test.ts` seguía exigiendo 116 tablas; ahora existen 117. Se mantiene el control de cantidad exacta y se agrega `player_credentials` al conjunto de tablas privadas cuya presencia y conservación se verifican. No se omite su snapshot ni se altera el seed de negocio. El runner permite `--postgres=15|17` con lista cerrada para reproducir ambas versiones en contenedores propios; `--existing` mantiene sus restricciones.
+2. `referees-local.mts` buscaba en la bandeja vigente un intervalo fijo que finalizaba el 5 de diciembre a las 22:00 UTC. CI corrió después y recibió una lista vacía. El escenario histórico ahora localiza su intervalo persistido exacto con el cliente Preview para editarlo mediante el mismo servicio autorizado. La bandeja productiva sigue excluyendo intervalos vencidos; no se extienden artificialmente sus fechas ni se eliminan los filtros.
+3. `match-reports-real.mjs` esperaba que después de «Aplicar posición» no existiera un diálogo. El nuevo modal de identidad es obligatorio. El recorrido real ahora comprueba el jugador, espera que cargue su PNG y confirma identidad para titulares y suplente. No se desactiva la validación, no se intercepta la respuesta de negocio y se conserva el resto de la captura, firmas y sincronización reales.
+
+El fallo del seed se reprodujo localmente antes de corregirlo. Validación con datos sintéticos, contenedores propios y sin proveedores externos:
+
+| Comprobación | Resultado |
+| --- | --- |
+| `test:seed -- --postgres=15` y `--postgres=17` | **Aprobados**: 19/19 del seed y 7/7 del perfil demo en cada versión; snapshots completos, rollback e idempotencia. |
+| `test:referees:integration -- --postgres=15` y `--postgres=17` | **Aprobados**: permisos, disponibilidad histórica, sesión, HTTP y Chrome reales con rol Preview/RLS. |
+| `test:season-identity-history` | **Aprobado** en PG15 y PG17, incluidas carreras reales, rollback e inmutabilidad. |
+| Cédula PG15 (`test:pdgld149 -- --postgres=15`) | Reglas **19/19** y Chrome/firmas **28/28**. El paso de integración real pasó al repetirlo directamente con `node --conditions=react-server --import tsx scripts/match-reports-local.mts --acceptance --http --browser --postgres=15`, tras limpiar los tipos obsoletos descritos abajo. |
+| `test:pdgld149 -- --postgres=17` | **Aprobado completo**: reglas 19/19, Chrome/firmas 28/28, build de producción, HTTP y recorrido real con confirmación de identidad, reapertura y recuperación de red. |
+| `test:pdgld149 -- --regression --postgres=15` y `--postgres=17` | **Aprobados completos**: elegibilidad 21/21, designaciones, historial PG15/17 y firmas 13/13 en cada ejecución. |
+| `test:match-report-offline -- --postgres=15` | **Aprobado** con build de producción, Service Worker, IndexedDB, corte de red, reapertura, acuse SQL, conflictos, cuenta ajena y caché limitada. |
+| `test:match-report-offline -- --postgres=17` | **Aprobado completo**, con las mismas comprobaciones reales de PG15. |
+| TypeScript, ESLint y diff | **Aprobados**: `npm run typecheck`, ESLint sobre los cuatro archivos de prueba/runner modificados y `git diff --check`. Se retiraron únicamente las cuatro inclusiones generadas en tsconfig. |
+
+Incidencias locales separadas de GitHub: el primer build real PG15 encontró un validator antiguo en `.next-auth-tests-3398/dev/types` que importaba los prototipos eliminados. Se eliminó únicamente ese directorio generado, verificando su ruta absoluta dentro del workspace; la repetición del paso real pasó. Una repetición de Chrome PG17 en la sesión restringida de Windows completó sus 26 aserciones de pantalla pero falló al limpiar el navegador. Se cerraron únicamente los procesos verificados de esa ejecución y se repitió con acceso para limpiar sus propios procesos: suite completa aprobada. No se cambiaron fuentes ni controles para ocultar esas incidencias.
+
+Revisión final de develop: `git fetch origin develop` completado; conserva `541299aef3f9ab0f5425bf169ea11d00c58093cc`, incluido íntegramente en HEAD (0 commits detrás, 2 delante). Se compararon los archivos de la rama, el diff local y el índice vacío contra esa referencia. Esta corrección modifica solamente cuatro archivos de pruebas/runners y este documento; conserva el backend, las migraciones, los permisos y el portal. Los procesos y contenedores desechables de las suites finalizaron; no se alteró la instancia manual existente.
+
+Corrección y validación local completadas. Próximo paso: el usuario puede publicar estos cambios mediante su commit/push y revisar la nueva ejecución de CI del PR #81. No se hizo commit/push, rerun remoto, publicación, cambios en Jira, capturas, videos, PDFs ni escrituras en Supabase. Los resultados locales no equivalen a un check remoto aprobado ni a la aceptación funcional completa de las historias.
