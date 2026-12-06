@@ -31,6 +31,11 @@ function teamPlayers(teamId: string, names: string[]): ReportPlayer[] {
   return names.map((name, index) => ({
     id: `${teamId}-${index + 1}`, teamId, name, usualJersey: index + 1,
     eligible: index < 13,
+    credential: {
+      documentId: `synthetic-credential-${teamId}-${index+1}`, version: 1,
+      referenceNumber: `DEMO-${teamId}-${index+1}`, state: "CURRENT", checkedAt: "2026-12-05T12:00:00Z",
+      imageUrl: "data:image/svg+xml,"+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="800" height="440"><rect width="800" height="440" fill="white"/><rect width="800" height="70" fill="#123b4a"/><g font-family="sans-serif"><text x="24" y="45" font-size="25" fill="white">Credencial sintética · Sin validez oficial</text><text x="24" y="130" font-size="30" fill="#123b4a">${name}</text><text x="24" y="190" font-size="24" fill="#123b4a">Equipo ${teamId==="home"?"local":"visitante"} · Dorsal ${index+1}</text><text x="24" y="260" font-size="21" fill="#526371">Solo permite revisar el recorrido. No identifica a una persona real.</text><text x="24" y="320" font-size="21" fill="#526371">Fotografía y emisión simuladas; no se guardan documentos.</text></g></svg>`),
+    },
     blockers: index === 13 ? [{ code: "PARTICIPATION_BLOCKED", message: "Sanción vigente en la fecha del partido (ejemplo)." }]
       : index === 14 ? [{ code: "PARTICIPATION_RULE_PENDING", message: "Coincidencia de horarios: falta precisar la regla de participación por mitades." }] : [],
   }));

@@ -637,6 +637,7 @@ model event_types {
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model files {
+  player_credentials player_credentials[]
   payment_submission payment_submissions?
   referee_credential referee_presentation_credentials?
   id                                                                String                      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -1438,6 +1439,7 @@ model player_category_participations {
 }
 
 model player_registrations {
+  player_credentials player_credentials[]
   jersey_number         Int?
   @@unique([season_team_id, jersey_number], map: "player_registration_team_jersey_key")
   history_snapshot season_registration_history?
@@ -1904,6 +1906,7 @@ model season_teams {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model seasons {
+  player_credentials player_credentials[]
   billing_automation_policies billing_automation_policies[]
   referee_operations referee_operations[]
   registration_history season_registration_history[]
@@ -2161,6 +2164,7 @@ model user_roles {
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 /// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
 model users {
+  generated_player_credentials player_credentials[]
   submitted_payments payment_submissions[] @relation("payment_submitter")
   reviewed_payments payment_submissions[] @relation("payment_reviewer")
   billing_bank_accounts billing_bank_accounts[]
@@ -2678,5 +2682,28 @@ model billing_bank_accounts {
   updated_at DateTime @default(now()) @db.Timestamptz(6)
   leagues leagues @relation(fields:[league_id],references:[id],onDelete:NoAction,onUpdate:NoAction)
   users users @relation(fields:[updated_by],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  @@schema("sports_management")
+}
+
+model player_credentials {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  registration_id String @db.Uuid
+  season_id String @db.Uuid
+  photo_file_id String @db.Uuid
+  version Int
+  source_hash String @db.VarChar(64)
+  reference_number String @unique
+  verification_token_hash String @unique @db.VarChar(64)
+  snapshot Json
+  image_data Bytes
+  generated_by String @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  valid_until DateTime @db.Date
+  player_registrations player_registrations @relation(fields:[registration_id],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  seasons seasons @relation(fields:[season_id],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  files files @relation(fields:[photo_file_id],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  users users @relation(fields:[generated_by],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  @@unique([registration_id,version])
+  @@index([registration_id,version(sort:Desc)],map:"player_credentials_registration")
   @@schema("sports_management")
 }

@@ -14,11 +14,13 @@ export type ReportPlayer = {
   halfReservation?: boolean;
   halfRestriction?: 1 | 2;
   photoUrl?: string | null;
+  credential?: { documentId: string; version: number; referenceNumber: string; state: string; imageUrl: string | null; checkedAt: string } | null;
 };
 export type ParticipationPeriod = { periodNumber: number; entryMinute: number | null; exitMinute: number | null };
 export type ReportLineup = {
   playerId: string;
   selected: boolean;
+  identityCredentialId?: string;
   starter: boolean;
   matchJersey: number | null;
   periods: ParticipationPeriod[];

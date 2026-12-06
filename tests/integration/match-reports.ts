@@ -1,3 +1,5 @@
+import {readMatchCredentialImage} from "../../src/features/match-reports/server/player-credentials";
+import {ensurePlayerCredentialForActor} from "../../src/features/players/server/credential-service";
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -24,7 +26,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 type Fixture = { db: Client; actors: Record<string,string>; people: Record<string,string>; league: string; otherLeague: string; season: string; sc: string; category: string; rule: string; group: string; clubs: string[]; teams: string[]; match: string; presenting: string; scalar: (sql: string, values?: unknown[]) => Promise<string>; runtimeUrl: string; env: Record<string,string|undefined>; runtimePassword: string; serve: boolean };
 export async function runReportAcceptance(f: Fixture) {
   const { db, actors, people, league, otherLeague, season, sc, category, rule, group, clubs, teams, match, presenting, scalar } = f;
-  Object.assign(process.env,f.env,{DATABASE_URL:f.runtimeUrl});
+  Object.assign(process.env,f.env);
   const directory = await mkdtemp(join(tmpdir(), "pdgld147-"));
   let app: ReturnType<typeof spawn> | undefined;
   try {
@@ -41,6 +43,7 @@ export async function runReportAcceptance(f: Fixture) {
     await db.query("UPDATE sports_management.referee_assignments SET status='APPROVED',approved_by=$2,approved_at=now(),approved_identity_version=1 WHERE id=$1", [assignment,actors.comision]);
     await db.query("UPDATE sports_management.season_categories SET eligibility_pending=false,player_policy=$2 WHERE id=$1", [sc,JSON.stringify({...syntheticPlayerPolicy(),registrationDays:[1,2,3,4,5,6,7]})]);
     for (const club of clubs.slice(1)) await db.query("INSERT INTO sports_management.club_affiliation_categories(affiliation_id,season_id,category_id,authorized_by,authorized_at) SELECT id,$2,$3,$4,now() FROM sports_management.club_affiliations WHERE club_id=$1 AND season_id=$2", [club,season,category,actors.comision]);
+    const credentialIds=new Map<string,string>();
     async function createSyntheticRoster(browser = false) {
       const registrations: string[] = [];
       for (let index = 0; index < 4; index++) {
@@ -55,6 +58,16 @@ export async function runReportAcceptance(f: Fixture) {
         const raw={curp,firstName:name,paternalSurname:"Sintético",maternalSurname:"",birthDate:dob};
         await db.query("INSERT INTO sports_management.player_curp_checks(operation_key,actor_id,person_id,registration_id,identity_version,fingerprint,status) VALUES($1,$2,$3,$4,1,$5,'PENDING')", [randomUUID(),actors.comision,id,registration,createHash("sha256").update(JSON.stringify([1,raw])).digest("hex")]);
         await db.query("UPDATE sports_management.player_curp_checks SET status='VERIFIED',finished_at=now() WHERE registration_id=$1 AND status='PENDING'",[registration]);
+        const photoBytes=await sharp({create:{width:160,height:200,channels:3,background:'#123b4a'}}).png().toBuffer();
+        const hash=createHash('sha256').update(photoBytes).digest('hex');
+        for(const code of ['CURP','PHOTO']){
+          const key=`player-documents/v1/${league}/${season}/${registration}/${randomUUID()}`;
+          const file=await scalar("INSERT INTO sports_management.files(storage_key,original_name,mime_type,size_bytes,sha256,uploaded_by) VALUES($1,'synthetic.png','image/png',$2,$3,$4) RETURNING id",[key,photoBytes.length,hash,actors.lector]);
+          const doc=await scalar("INSERT INTO sports_management.player_documents(registration_id,document_type_id,file_id,status,reviewed_by) SELECT $1,id,$2,'VALIDATED',$3 FROM sports_management.document_types WHERE code=$4 RETURNING id",[registration,file,actors.lector,code]);
+          await db.query("INSERT INTO sports_management.audit_logs(user_id,action,table_name,entity_id,new_data,reason) VALUES($1,'PLAYER_DOCUMENT_CONFIRMED','player_registrations',$2,$3::jsonb,'Documento sintético de prueba')",[actors.lector,registration,JSON.stringify({documentId:doc,fileId:file,identityVersion:1,replacesDocumentId:null})]);
+        }
+        const generated=await ensurePlayerCredentialForActor(actors.lector,registration,{read:async()=>photoBytes});
+        assert.ok(generated.issued,'Fixture emite mediante el servicio real con transporte sintético');credentialIds.set(registration,generated.documentId!);
         registrations.push(registration);
       }
       return registrations;
@@ -74,6 +87,11 @@ export async function runReportAcceptance(f: Fixture) {
     assert.ok(offlineSnapshot.data.players.every(player=>player.photoUrl===null));
     await assert.rejects(prepareOwnReport(actors.capturistaAjeno,match));
     assert.equal((await prepareOwnReport(actors.capturista,match)).actorId,actors.capturista);
+    const credentialImage=await readMatchCredentialImage(actors.arbitro,match,registrations[0],credentialIds.get(registrations[0])!);
+    assert.equal((await sharp(credentialImage).metadata()).format,'png');
+    await assert.rejects(readMatchCredentialImage(actors.capturistaAjeno,match,registrations[0],credentialIds.get(registrations[0])!));
+    await assert.rejects(readMatchCredentialImage(actors.arbitro,match,registrations[0],randomUUID()));
+
     assert.ok(page.players.some(p=>p.id===registrations[0]&&p.eligible), JSON.stringify(page.players.map(p=>({id:p.id,blockers:p.blockers}))));
     assert.equal(page.players.find(p=>p.id===registrations[2])!.eligible,false);
     await assert.rejects(getReportPage(actors.capturistaAjeno,match));
@@ -84,7 +102,7 @@ export async function runReportAcceptance(f: Fixture) {
     const removedRoles=(await db.query("DELETE FROM sports_management.user_roles WHERE user_id=$1 RETURNING *",[actors.capturista])).rows;
     try{await assert.rejects(getReportPage(actors.capturista,match),{code:"FORBIDDEN"});assert.deepEqual(await getCaptureMatches(actors.capturista),[]);}
     finally{for(const role of removedRoles)await db.query("INSERT INTO sports_management.user_roles SELECT * FROM json_populate_record(NULL::sports_management.user_roles,$1::json)",[JSON.stringify(role)]);}
-    const draft: ReportDraft={lineups:[registrations[0],registrations[1],registrations[3]].map((id,index)=>({playerId:id,teamId:teams[index === 1 ? 1 : 0],selected:true,starter:index<2,matchJersey:index+17,periods:[{periodNumber:1,entryMinute:0,exitMinute:null}]})),captains:{[teams[0]]:registrations[0],[teams[1]]:registrations[1]},events:[{id:randomUUID(),typeCode:"GOAL",teamId:teams[0],playerId:registrations[0],outgoingPlayerId:null,periodNumber:null,minute:null,description:"Gol sintético sin minuto"},{id:randomUUID(),typeCode:"SUBSTITUTION",teamId:teams[0],playerId:registrations[3],outgoingPlayerId:registrations[0],periodNumber:1,minute:12,replacementCaptainId:registrations[3],description:"Cambio sintético"}],score:{home:1,away:0},remarks:"Prueba sintética de cédula",incidents:"",signatures:{}};
+    const draft: ReportDraft={lineups:[registrations[0],registrations[1],registrations[3]].map((id,index)=>({playerId:id,identityCredentialId:credentialIds.get(id),teamId:teams[index === 1 ? 1 : 0],selected:true,starter:index<2,matchJersey:index+17,periods:[{periodNumber:1,entryMinute:0,exitMinute:null}]})),captains:{[teams[0]]:registrations[0],[teams[1]]:registrations[1]},events:[{id:randomUUID(),typeCode:"GOAL",teamId:teams[0],playerId:registrations[0],outgoingPlayerId:null,periodNumber:null,minute:null,description:"Gol sintético sin minuto"},{id:randomUUID(),typeCode:"SUBSTITUTION",teamId:teams[0],playerId:registrations[3],outgoingPlayerId:registrations[0],periodNumber:1,minute:12,replacementCaptainId:registrations[3],description:"Cambio sintético"}],score:{home:1,away:0},remarks:"Prueba sintética de cédula",incidents:"",signatures:{}};
     draft.tactics=Object.fromEntries(teams.slice(0,2).map((teamId,index)=>[teamId,{formation:"4-2-3-1" as const,slots:formationSlots("4-2-3-1").map((slot,n)=>({...slot,playerId:n===0?registrations[index]:null})),kitSource:"custom" as const,kit:structuredClone(defaultUniformKits.home)}]));
     draft.events.push({id:randomUUID(),typeCode:"INJURY",teamId:teams[0],playerId:registrations[0],outgoingPlayerId:null,periodNumber:1,minute:8,second:12,description:"Lesión sintética; no sustituye automáticamente"});
     const command=(expectedReportVersion:number):ReportCommand=>({formatVersion:1,operationId:randomUUID(),matchId:match,kind:"save",expectedMatchVersion:page.match.version,expectedReportVersion,draft:structuredClone(draft)});
@@ -93,6 +111,13 @@ export async function runReportAcceptance(f: Fixture) {
     await db.query("UPDATE sports_management.matches SET status_id=sports_management.get_match_status_id('CONFIRMED') WHERE id=$1",[match]);
     assert.equal((await getReportPage(actors.arbitro,match)).match.status.captureAllowed,true);
     await assert.rejects(mutateReport(actors.capturista,command(0)),/PREMATCH_LINEUPS_ONLY/);
+    const beforeCredentialRejection=(await db.query('SELECT id,version,status,draft_data FROM sports_management.match_reports WHERE match_id=$1',[match])).rows;
+    for(const transport of ['online','sync'] as const)for(const credentialId of [undefined,randomUUID()]){
+      const invalid=command(0);invalid.kind='lock-lineups';invalid.draft.events=[];invalid.draft.score={home:null,away:null};
+      invalid.draft.lineups.forEach(row=>{row.periods=[];row.identityCredentialId=credentialId;});
+      await assert.rejects(mutateReport(actors.capturista,invalid,transport),{code:'PLAYER_CREDENTIAL_CONFIRMATION_REQUIRED'});
+    }
+    assert.deepEqual((await db.query('SELECT id,version,status,draft_data FROM sports_management.match_reports WHERE match_id=$1',[match])).rows,beforeCredentialRejection,'Una credencial sin confirmar o de otra versión no deja escritura parcial al sellar ni sincronizar');
     await db.query("INSERT INTO sports_management.user_roles(user_id,role_id,league_id) SELECT $1,id,$2 FROM sports_management.roles WHERE code='DISCIPLINARY_BOARD'",[actors.comision,league]);
     await assert.rejects(getPrisma().$transaction(async tx=>{
       await tx.$queryRaw`SELECT set_config('app.user_id',${actors.comision},true),set_config('app.reason','Preparar prueba de revisión',true)`;

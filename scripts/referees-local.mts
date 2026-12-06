@@ -90,8 +90,9 @@ try {
   const referee=await mutateRefereeing(actors.comision,register);
   assert.deepEqual(await mutateRefereeing(actors.comision,register),referee);
   const availability=await mutateRefereeing(actors.comision,command("availability",{refereeId:referee.id,expectedVersion:referee.version,startsAt:"2027-06-05T14:00:00Z",endsAt:"2027-06-05T22:00:00Z",available:true}));
-  const interval=(await getRefereeWorkspaceForActor(actors.comision,league,season)).data.availability[0];
-  await mutateRefereeing(actors.comision,command("availability",{refereeId:referee.id,intervalId:interval.id,expectedVersion:availability.version,startsAt:interval.startsAt,endsAt:"2027-06-05T23:00:00Z",available:true}));
+  // Buscar el intervalo exacto conserva esta comprobación aunque cambie la bandeja vigente.
+  const interval=await getPrisma().referee_availability.findFirstOrThrow({where:{referee_id:referee.id,starts_at:new Date("2027-06-05T14:00:00Z"),ends_at:new Date("2027-06-05T22:00:00Z")},select:{id:true,starts_at:true}});
+  await mutateRefereeing(actors.comision,command("availability",{refereeId:referee.id,intervalId:interval.id,expectedVersion:availability.version,startsAt:interval.starts_at.toISOString(),endsAt:"2027-06-05T23:00:00Z",available:true}));
   const proposal=await mutateRefereeing(actors.programador,command("propose",{refereeId:referee.id,matchId:match,expectedMatchVersion:1}));
   await assert.rejects(getPrisma().$transaction(tx=>assertOwnRefereeAssignment(tx,actors.arbitro,match)));
   await assert.rejects(mutateRefereeing(actors.lector,command("approve",{assignmentId:proposal.id,expectedVersion:proposal.version,expectedMatchVersion:1})));

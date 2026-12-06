@@ -55,7 +55,8 @@ export async function readPlayerDossierForActor(actorId:string,registrationId:st
       configuration:resolved.approved?"CONFIGURED" as const:"MISSING" as const,
       registrationStatus:registration.status,configurationIssues:resolved.issues,
       minorAtRegistration:actualMinor,minorDocumentFlow:minor,referenceDate,
-      canUpload:canUpdate && (registration.status==="INELIGIBLE" || completingActive) && !registration.withdrawn_at && context.seasonStatus!=="CLOSED" && context.teamStatus!=="WITHDRAWN" && context.affiliationStatus==="APPROVED" && (context.categoryAuthorized && context.operational),
+      photoOnly:registration.status==="ACTIVE" && !completingActive,
+      canUpload:canUpdate && (registration.status==="INELIGIBLE" || registration.status==="ACTIVE") && !registration.withdrawn_at && context.seasonStatus!=="CLOSED" && context.teamStatus!=="WITHDRAWN" && context.affiliationStatus==="APPROVED" && (context.categoryAuthorized && context.operational),
       documentTypes:requirements.map(r=>({id:r.document_type_id,...r.document_types,...(r.document_types.code==="PHOTO"?{name:"Foto del jugador"}:{})})),
       documents:state.documents.map(d=>{const receipt=state.revisions.find(r=>r.documentId===d.id);return {id:d.id,typeId:d.document_type_id,reviewStatus:d.status,superseded:state.superseded.has(d.id),requirementId:receipt?.requirementId,slot:receipt?.slot,storageConfirmation:state.confirmed.has(d.id)?"CONFIRMED" as const:"NOT_CHECKED" as const};}),
       guardianConsent:minor===true?(state.guardianAccredited?"ACCREDITED" as const:"REQUIRES_ACCREDITATION" as const):minor===false?"NOT_REQUIRED" as const:"UNKNOWN_AGE" as const};

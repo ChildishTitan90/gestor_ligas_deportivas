@@ -147,7 +147,7 @@ test('producción y test no omiten el monitor al visitar la misma ruta', async (
 });
 
 test('revocar la sesión conserva el resultado público de confirmación; gestión sigue redirigiendo', async () => {
-  for (const path of ['/email-change/confirm', '/access']) {
+  for (const path of ['/email-change/confirm', '/verify/player-credentials', '/verify/player-credentials/synthetic-token', '/access']) {
     const h = harness('production'); h.render(path); await flush();
     h.revokeSession(); h.window.emit('online'); await flush();
     assert.deepEqual(h.redirects, path === '/access' ? ['/login'] : []);

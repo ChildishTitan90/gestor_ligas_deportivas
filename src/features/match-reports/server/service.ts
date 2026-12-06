@@ -1,3 +1,4 @@
+import {assertLineupCredentials} from "./player-credentials";
 import { capturedScore } from "../score";
 import "server-only";
 import { lockParticipationPeople } from "@/features/matches/server/participation-lock";
@@ -129,6 +130,7 @@ export async function mutateReportInTransaction(tx: Prisma.TransactionClient, ac
     }
     if (row.matchJersey === null) throw new ReportError("JERSEY_REQUIRED", 400);
   }
+  if (command.kind === "lock-lineups" || command.kind === "confirm" && !sealed) await assertLineupCredentials(tx, selected);
   for (const teamId of [match.home_team_id, match.away_team_id]) {
     const jerseys = selected.filter(row => row.teamId === teamId).map(row => row.matchJersey);
     if (new Set(jerseys).size !== jerseys.length) throw new ReportError("DUPLICATE_JERSEY", 400);

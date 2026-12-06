@@ -1,3 +1,5 @@
+import type {PrivatePlayerDocumentStorage} from "./document-storage";
+import {ensurePlayerCredentialForActor} from "./credential-service";
 import "server-only";
 import {createHash} from "node:crypto";
 import type {Prisma} from "@prisma/client";
@@ -13,8 +15,8 @@ import {resolveCategoryDocuments,readCategoryDocumentState,type ResolvedDocument
 import {assessPlayerEligibility} from "./eligibility-assessment";
 
 /** Se llama solo desde operaciones POST de servidor, nunca desde una lectura GET. */
-export async function activateVerifiedAdultForActor(actorId:string,id:string,action:"UPDATE"|"APPROVE"="UPDATE"){
-  return getPrisma().$transaction(async tx=>{
+export async function activateVerifiedAdultForActor(actorId:string,id:string,action:"UPDATE"|"APPROVE"="UPDATE",storage?:PrivatePlayerDocumentStorage){
+  const result = await getPrisma().$transaction(async tx=>{
     const initial=await tx.player_registrations.findUnique({where:{id},select:{season_team_id:true,person_id:true}});
     if(!initial)throw new AuthorizationError();
     await lockPlayerTeamContext(tx,actorId,initial.season_team_id,action);
@@ -61,6 +63,8 @@ export async function activateVerifiedAdultForActor(actorId:string,id:string,act
     await tx.player_status_history.create({data:{registration_id:id,previous_status:"INELIGIBLE",new_status:"ACTIVE",user_id:actorId,reason:"CURP verificada y reglas de activación automática cumplidas"}});
     await tx.audit_logs.create({data:{user_id:actorId,action:"PLAYER_AUTO_ACTIVATED",table_name:"player_registrations",entity_id:id,reason:"Adulto habilitado conforme a política documental explícita y CURP verificada",new_data:{policy:"VERIFIED_ADULT_CURP_V2",documentPolicyFingerprint:documents.fingerprint,checkId:check.id,identityVersion:reg.people.identity_version}}});
   },{timeout:15000});
+  await ensurePlayerCredentialForActor(actorId,id,storage,action);
+  return result;
 }
 
 /** Completar el expediente pendiente de un registro habilitado por esta política. */

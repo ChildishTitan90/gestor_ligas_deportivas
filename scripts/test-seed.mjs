@@ -53,8 +53,9 @@ function ciUrl(value) {
 
 async function main() {
   const args = process.argv.slice(2);
-  if (args.length > 1 || (args.length && args[0] !== '--existing')) {
-    throw new Error('Uso: npm run test:seed [-- --existing].');
+  const version = args[0]?.match(/^--postgres=(15|17)$/)?.[1] ?? '15';
+  if (args.length > 1 || (args.length && args[0] !== '--existing' && !/^--postgres=(15|17)$/.test(args[0]))) {
+    throw new Error('Uso: npm run test:seed [-- --existing | --postgres=15 | --postgres=17].');
   }
   let env;
   if (args[0] === '--existing') {
@@ -77,7 +78,7 @@ async function main() {
       '--publish', '127.0.0.1::5432',
       '--tmpfs', '/var/lib/postgresql/data:rw',
       '--env', 'POSTGRES_PASSWORD', '--env', 'POSTGRES_USER=postgres',
-      '--env', `POSTGRES_DB=${databaseName}`, 'postgres:15',
+      '--env', `POSTGRES_DB=${databaseName}`, `postgres:${version}`,
     ], dockerEnv);
     if (!/^[a-f0-9]{64}$/.test(containerId)) {
       containerId = undefined;
@@ -97,7 +98,7 @@ async function main() {
     if (!ready) throw new Error('PostgreSQL temporal no estuvo listo dentro del plazo de prueba.');
     const url = `postgresql://postgres:${password}@127.0.0.1:${match[1]}/${databaseName}?schema=public`;
     env = { ...process.env, DATABASE_URL: url, DIRECT_URL: url, SEED_TEST_DATABASE: databaseName };
-    console.log('PostgreSQL 15 temporal listo; no se montaron volúmenes.');
+    console.log(`PostgreSQL ${version} temporal listo; no se montaron volúmenes.`);
   }
   env.PATH = `${join(directory, 'node_modules', '.bin')}${delimiter}${process.env.PATH ?? process.env.Path ?? ''}`;
   const prismaCli = require.resolve('prisma/build/index.js');

@@ -40,7 +40,7 @@ async function authorize(tx:Prisma.TransactionClient,actorId:string,input:Upload
   const minorAge=Number(policy.referenceDate.slice(0,4))-Number(birthDate.slice(0,4))-Number(policy.referenceDate.slice(5)<birthDate.slice(5));
   const minorFlow=minorAge>=0 && minorAge<18;
   const {combined:resolved}=await resolveRegistrationDocuments(tx,actorId,input.registrationId,row,minorFlow,"UPDATE");
-  const completingActive=reg.status==="ACTIVE" && await canCompleteActivatedDossier(tx,input.registrationId,reg.people.identity_version,resolved);
+  const completingActive=reg.status==="ACTIVE" && (resolved.requirements.some(r=>r.id===input.requirementId && r.document_types.code==="PHOTO") || await canCompleteActivatedDossier(tx,input.registrationId,reg.people.identity_version,resolved));
   if(!windowOpen || reg.withdrawn_at || (reg.status!=="INELIGIBLE" && !completingActive) || row.seasonStatus==="CLOSED" || row.teamStatus==="WITHDRAWN" || row.affiliationStatus!=="APPROVED" || (!row.categoryAuthorized || !row.operational))throw new PlayerDocumentError("CONTEXT_UNAVAILABLE");
   await tx.$queryRaw`SELECT id FROM sports_management.document_requirements WHERE id=${input.requirementId}::uuid FOR SHARE`;
   const legacyRequirement=await tx.document_requirements.findUnique({where:{id:input.requirementId},select:{season_category_id:true,document_type_id:true,quantity:true,is_required:true,document_types:{select:{code:true}}}});
