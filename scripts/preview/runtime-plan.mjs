@@ -187,7 +187,7 @@ for (const [table, columns] of Object.entries({
   match_reports: ['id','match_id','version','status','source','captured_by','confirmed_at','draft_data','home_captain_signature_file_id','away_captain_signature_file_id'],
   match_events: ['id','event_type_id','match_report_id','season_team_id','lineup_id','outgoing_lineup_id','period_number','minute','second','description'],
   matches: ['id','number','version','season_id','starts_at','ends_at','reserved_until','deleted_at','matchday_id','group_id','stage_id','status_id','home_team_id','away_team_id','venue_id','schedule_proposal_id'],
-  seasons: ['id','league_id','name','sport_id','status','start_date','end_date','version','team_registration_closed_at'], groups: ['id','season_category_id','season_id','name'],
+  seasons: ['id','league_id','name','sport_id','status','start_date','end_date','version','team_registration_closed_at','competition_starts_at','closed_at'], groups: ['id','season_category_id','season_id','name'],
   season_categories: ['id','category_id','season_id','competition_rule_id','type','eligibility_pending','player_policy','hierarchy_order','competition_format'], categories: ['id','name','league_id','sport_id'], teams: ['id','name','club_id','status'], venues: ['id','name','league_id','code','address','features','is_active','is_league_sports_complex','owner_club_id','match_duration_minutes','buffer_minutes'],
   match_results: ['id','match_id','home_score','away_score','version'], leagues: ['id','name','is_active','timezone'], sports: ['id','code'],
   event_types: ['id','name','code','sport_id','requires_disciplinary_case'], lineups: ['id','match_report_id','registration_id','season_team_id','jersey_number','is_starter'],
