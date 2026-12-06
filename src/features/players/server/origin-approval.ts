@@ -1,3 +1,4 @@
+import {ensurePlayerCredentialForActor} from "./credential-service";
 import "server-only";
 import {z} from "zod";
 import {getPrisma} from "@/server/db/prisma";
@@ -13,7 +14,7 @@ export async function approvePlayerOriginForActor(actorId:string,id:string,input
   const data=parsed.data,hash=eligibilityDigest(["origin-approval:v1",actorId,data.operationKey]);
   const eventId=`${hash.slice(0,8)}-${hash.slice(8,12)}-5${hash.slice(13,16)}-a${hash.slice(17,20)}-${hash.slice(20,32)}`;
   const requestHash=eligibilityDigest([id,data]);
-  return getPrisma().$transaction(async tx=>{
+  const result = await getPrisma().$transaction(async tx=>{
     const initial=await tx.player_registrations.findUnique({where:{id},select:{season_team_id:true}});
     if(!initial)throw new AuthorizationError();
     const {row:context}=await lockPlayerTeamContext(tx,actorId,initial.season_team_id,"APPROVE");
@@ -32,4 +33,6 @@ export async function approvePlayerOriginForActor(actorId:string,id:string,input
     await tx.audit_logs.create({data:{id:eventId,user_id:actorId,action:"PLAYER_MANUAL_ACTIVATED",table_name:"player_registrations",entity_id:id,reason:data.reason,new_data:{requestHash,eligibilityFingerprint:assessment.fingerprint,identityVersion:reg.people.identity_version}}});
     return {registrationId:id,status:"ACTIVE",replayed:false};
   },{timeout:20000});
+  await ensurePlayerCredentialForActor(actorId,id,undefined,"APPROVE");
+  return result;
 }

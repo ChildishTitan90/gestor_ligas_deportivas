@@ -168,6 +168,8 @@ lock.push('player_identity_corrections');
 read.push('referee_presentations');
 read.push('guardian_consents');
 read.push('referee_presentation_credentials');
+read.push('player_credentials');
+insert.player_credentials=['id','registration_id','season_id','photo_file_id','version','source_hash','reference_number','verification_token_hash','snapshot','image_data','generated_by','created_at','valid_until'];
 lock.push('referee_presentations');
 // PDGLD-147: solamente captura privada; sin escritura en resultados, clasificación o estados.
 read.push('lineups','player_period_participations','match_report_syncs','event_types','standing_entries');

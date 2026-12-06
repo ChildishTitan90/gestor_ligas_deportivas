@@ -1,4 +1,5 @@
 const messages: Record<string, string> = {
+  PLAYER_CREDENTIAL_CONFIRMATION_REQUIRED: "Abre la credencial vigente de cada convocado y confirma su identidad antes de sellar la alineación. Si cambió una versión, actualiza la consulta; tu captura se conserva.",
   STANDINGS_RULES_INCOMPLETE: "La liga debe aprobar la puntuación y los criterios de desempate antes de confirmar la cédula. El borrador permanece guardado.",
   NO_SHOW_ACTION_REQUIRED: "Usa Registrar incomparecencia para enviar esta captura; o retira la selección para continuar con la cédula normal.",
   NO_SHOW_STATE_INVALID: "La incomparecencia solo puede registrarse antes de iniciar el partido y bloquear las alineaciones.",

@@ -1,3 +1,4 @@
+import {runPlayerCredentialTests} from "./player-credentials";
 import { playerResultSchema } from "../../src/features/players/player-client";
 import { updatePlayerJerseyNumberForActor, readPlayerJerseyNumberForActor } from "../../src/features/players/server/jersey-number";
 import assert from "node:assert/strict";
@@ -164,6 +165,7 @@ test("PDGLD-97: servicio real, integridad y permisos en PostgreSQL desechable", 
     await db.$executeRaw`CREATE SCHEMA pdgld97_test_clock`;
     await setClock("2026-10-26T12:00:00-06:00");
 
+    if(process.env.PLAYER_CREDENTIALS_ONLY==="1"){await runPlayerCredentialTests(t,db,actors,team,input);return;}
     if(process.env.PLAYER_PARTICIPATIONS_ONLY!=="1"){
     await runPlayerAdmissionTests(t, db, actors, team, (teamId, dob, root) => {
       const payload = input(teamId, dob, root);
