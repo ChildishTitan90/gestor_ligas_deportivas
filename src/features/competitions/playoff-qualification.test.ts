@@ -52,6 +52,14 @@ test("el desempate elegido aplica antes de la final; la final requiere penales",
   assert.deepEqual(tiedPlayoffResolution("SEMIFINAL", "STANDING_POSITION", null, 1), { kind: "POSITION_UNRESOLVED" });
 });
 
+test("el torneo nuevo exige tiempo extra antes de penales y conserva las otras opciones", () => {
+  assert.deepEqual(tiedPlayoffResolution("QUARTERFINAL", "EXTRA_TIME_PENALTIES", 1, 2, true), {kind:"EXTRA_TIME_REQUIRED"});
+  assert.deepEqual(tiedPlayoffResolution("QUARTERFINAL", "EXTRA_TIME_PENALTIES", 1, 2, true, true), {kind:"PENALTIES"});
+  assert.deepEqual(tiedPlayoffResolution("SEMIFINAL", "DIRECT_PENALTIES", 1, 2, true), {kind:"PENALTIES"});
+  assert.deepEqual(tiedPlayoffResolution("SEMIFINAL", "STANDING_POSITION", 1, 2, true), {kind:"ADVANCES",side:"FIRST"});
+  assert.deepEqual(tiedPlayoffResolution("FINAL", "STANDING_POSITION", 1, 2, true), {kind:"EXTRA_TIME_REQUIRED"});
+});
+
 test("cuartos de dos grupos cruzan 1 contra 2 y 3 contra 4 del otro grupo", () => {
   assert.deepEqual(twoGroupQuarterfinals(groups(2, 4)), { ok: true, pairings: [
     ["g0t0", "g1t1"], ["g1t0", "g0t1"], ["g0t2", "g1t3"], ["g1t2", "g0t3"],

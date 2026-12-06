@@ -101,7 +101,7 @@ export async function transitionMatchInTransaction(tx: Prisma.TransactionClient,
     set_config('app.reason', ${input.reason}, true), set_config('app.correlation_id', ${input.operationId}, true)`;
   // El trigger existente audita y reserva cancha/equipos. Si falla, todo revierte.
   await tx.matches.update({ where: { id: match.id }, data: { status_id: allowed[0].to_id, version: { increment: 1 },
-    ...(input.toStatus === "UNSCHEDULED" ? {venue_id:null,starts_at:null,ends_at:null,reserved_until:null} : {}) } });
+    ...(input.toStatus === "UNSCHEDULED" ? {venue_id:null,starts_at:null,ends_at:null,reserved_until:null} : {}) }, select: { id: true } });
   if (input.toStatus === "UNSCHEDULED" && seasons[0].proposal_id) {
     const proposal=await tx.schedule_proposals.findUnique({where:{id:seasons[0].proposal_id},select:{status:true,parameters:true}});
     if(proposal?.status==="APPROVED" && storedProposalSchema.safeParse(proposal.parameters).success)

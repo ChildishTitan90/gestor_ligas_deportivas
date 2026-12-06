@@ -125,3 +125,19 @@ test("segundos del reloj y eventos conservan precisión sin completar historia d
  const later={...base,second:40},earlier={...base,id:randomUUID(),second:10};
  assert.equal(orderedEvents([later,earlier])[0].id,earlier.id);
 });
+
+test("dos tiempos extra registran periodos y marcas distintos de la compensación", () => {
+  let clock=advanceMatchClock(null,{type:"start",halfMinutes:45,breakMinutes:15},"2026-11-15T18:00:00Z","server");
+  clock=advanceMatchClock(clock,{type:"end-half"},"2026-11-15T18:45:00Z","server");
+  clock=advanceMatchClock(clock,{type:"start-second"},"2026-11-15T19:00:00Z","server");
+  clock=advanceMatchClock(clock,{type:"end-half"},"2026-11-15T19:45:00Z","server");
+  clock=advanceMatchClock(clock,{type:"start-extra"},"2026-11-15T19:50:00Z","server");
+  assert.deepEqual([clockReading(clock,Date.parse("2026-11-15T19:57:00Z")).periodNumber,clockReading(clock,Date.parse("2026-11-15T19:57:00Z")).minute],[3,97]);
+  clock=advanceMatchClock(clock,{type:"end-half"},"2026-11-15T20:05:00Z","server");
+  clock=advanceMatchClock(clock,{type:"start-extra-second"},"2026-11-15T20:06:00Z","server");
+  assert.deepEqual([clockReading(clock,Date.parse("2026-11-15T20:11:00Z")).periodNumber,clockReading(clock,Date.parse("2026-11-15T20:11:00Z")).minute],[4,110]);
+  clock=advanceMatchClock(clock,{type:"end-half"},"2026-11-15T20:21:00Z","server");
+  assert.equal(clock.phase,"EXTRA_ENDED");
+  assert.ok(clock.boundaries?.extraSecondEndedAt);
+  assert.throws(()=>advanceMatchClock(clock,{type:"start-extra"},"2026-11-15T20:22:00Z"),/CLOCK_PHASE_CONFLICT/);
+});

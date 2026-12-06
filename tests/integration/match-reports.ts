@@ -23,7 +23,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 
 type Fixture = { db: Client; actors: Record<string,string>; people: Record<string,string>; league: string; otherLeague: string; season: string; sc: string; category: string; rule: string; group: string; clubs: string[]; teams: string[]; match: string; presenting: string; scalar: (sql: string, values?: unknown[]) => Promise<string>; runtimeUrl: string; env: Record<string,string|undefined>; runtimePassword: string; serve: boolean };
 export async function runReportAcceptance(f: Fixture) {
-  const { db, actors, people, league, otherLeague, season, sc, category, group, clubs, teams, match, presenting, scalar } = f;
+  const { db, actors, people, league, otherLeague, season, sc, category, rule, group, clubs, teams, match, presenting, scalar } = f;
   Object.assign(process.env,f.env,{DATABASE_URL:f.runtimeUrl});
   const directory = await mkdtemp(join(tmpdir(), "pdgld147-"));
   let app: ReturnType<typeof spawn> | undefined;
@@ -96,27 +96,27 @@ export async function runReportAcceptance(f: Fixture) {
     await db.query("INSERT INTO sports_management.user_roles(user_id,role_id,league_id) SELECT $1,id,$2 FROM sports_management.roles WHERE code='DISCIPLINARY_BOARD'",[actors.comision,league]);
     await assert.rejects(getPrisma().$transaction(async tx=>{
       await tx.$queryRaw`SELECT set_config('app.user_id',${actors.comision},true),set_config('app.reason','Preparar prueba de revisión',true)`;
-      await tx.matches.update({where:{id:match},data:{status_id:(await tx.match_statuses.findUniqueOrThrow({where:{code:"SUSPENDED"}})).id}});
+      await tx.matches.update({where:{id:match},data:{status_id:(await tx.match_statuses.findUniqueOrThrow({where:{code:"SUSPENDED"}})).id},select:{id:true}});
       const {transitionMatchInTransaction}=await import("../../src/features/matches/server/transition");
-      const current=await tx.matches.findUniqueOrThrow({where:{id:match}});
+      const current=await tx.matches.findUniqueOrThrow({where:{id:match},select:{version:true}});
       const input={matchId:match,operationId:randomUUID(),expectedVersion:current.version,toStatus:"UNDER_REVIEW",reason:"Revisar incidencia del partido"};
       await assert.rejects(transitionMatchInTransaction(tx,actors.capturista,input),{code:"FORBIDDEN"});
       const result=await transitionMatchInTransaction(tx,actors.comision,input);
       assert.equal(result.replayed,false);
       assert.equal((await transitionMatchInTransaction(tx,actors.comision,input)).replayed,true);
       assert.equal((await tx.$queryRaw<{match_id:string}[]>`SELECT match_id FROM sports_management.venue_reservations WHERE match_id=${match}::uuid`).length,0);
-      await tx.matches.update({where:{id:match},data:{version:{increment:1}}});
+      await tx.matches.update({where:{id:match},data:{version:{increment:1}},select:{id:true}});
       assert.equal((await tx.$queryRaw<{match_id:string}[]>`SELECT match_id FROM sports_management.venue_reservations WHERE match_id=${match}::uuid`).length,0);
       assert.equal(await tx.match_status_history.count({where:{id:input.operationId}}),1);
-      const report=await tx.match_reports.create({data:{match_id:match,client_id:randomUUID(),captured_by:actors.capturista,source:"MOBILE"}});
+      const report=await tx.match_reports.create({data:{match_id:match,client_id:randomUUID(),captured_by:actors.capturista,source:"MOBILE"},select:{id:true}});
       const {cancelReviewedMatchInTransaction}=await import("../../src/features/matches/server/resolve-review");
-      const fresh=await tx.matches.findUniqueOrThrow({where:{id:match}});
+      const fresh=await tx.matches.findUniqueOrThrow({where:{id:match},select:{version:true}});
       const cancel={matchId:match,operationId:randomUUID(),expectedVersion:fresh.version,toStatus:"CANCELED",reason:"Cancelación resuelta por comisión"};
       await assert.rejects(cancelReviewedMatchInTransaction(tx,actors.capturista,cancel),{code:"FORBIDDEN"});
       assert.equal((await cancelReviewedMatchInTransaction(tx,actors.comision,cancel)).replayed,false);
       assert.equal((await cancelReviewedMatchInTransaction(tx,actors.comision,cancel)).replayed,true);
-      assert.equal((await tx.matches.findUniqueOrThrow({where:{id:match},include:{match_statuses:true}})).match_statuses.code,"CANCELED");
-      assert.ok(await tx.match_reports.findUnique({where:{id:report.id}}));
+      assert.equal((await tx.matches.findUniqueOrThrow({where:{id:match},select:{match_statuses:{select:{code:true}}}})).match_statuses.code,"CANCELED");
+      assert.ok(await tx.match_reports.findUnique({where:{id:report.id},select:{id:true}}));
       assert.equal(await tx.match_results.count({where:{match_id:match}}),0);
       throw Error("REVIEW_ROLLBACK");
     },{timeout:30000}),/REVIEW_ROLLBACK/);
@@ -130,14 +130,14 @@ export async function runReportAcceptance(f: Fixture) {
         assert.equal(ack.status,"DRAFT");
         assert.equal(ack.matchVersion,page.match.version+1);
         assert.deepEqual(await prepareLineups(tx,actor,absence),ack);
-        const stored=await tx.match_reports.findUniqueOrThrow({where:{id:ack.reportId}});
+        const stored=await tx.match_reports.findUniqueOrThrow({where:{id:ack.reportId},select:{draft_data:true}});
         assert.equal((stored.draft_data as {draft:{noShow:{absent:string}}}).draft.noShow.absent,absent);
         const presentation=(stored.draft_data as {presentation:{report:{noShow:{absent:string}};match:{status:{captureAllowed:boolean}}}}).presentation;
         assert.equal(presentation.report.noShow.absent,absent);
         assert.equal(presentation.match.status.captureAllowed,false);
         assert.equal(await tx.match_results.count({where:{match_id:match}}),0);
         assert.equal(await tx.match_status_history.count({where:{id:absence.operationId}}),1);
-        assert.equal((await tx.matches.findUniqueOrThrow({where:{id:match},include:{match_statuses:true}})).match_statuses.code,"NO_SHOW");
+        assert.equal((await tx.matches.findUniqueOrThrow({where:{id:match},select:{match_statuses:{select:{code:true}}}})).match_statuses.code,"NO_SHOW");
         if(absent==="BOTH") {
           const {rescheduleAbsentMatchInTransaction}=await import("../../src/features/matches/server/reschedule");
           const original=await tx.matches.findUniqueOrThrow({where:{id:match},select:{venue_id:true}});
@@ -147,7 +147,7 @@ export async function runReportAcceptance(f: Fixture) {
           await assert.rejects(rescheduleAbsentMatchInTransaction(tx,actors.programador,{...move,expectedVersion:999}),/STALE_MATCH/);
           await assert.rejects(rescheduleAbsentMatchInTransaction(tx,actors.programador,move),/REFEREE_REASSIGN_REQUIRED/);
           const {mutateRefereeingInTransaction}=await import("../../src/features/referees/server/service");
-          const currentAssignment=await tx.referee_assignments.findUniqueOrThrow({where:{id:assignment}});
+          const currentAssignment=await tx.referee_assignments.findUniqueOrThrow({where:{id:assignment},select:{version:true}});
           const revoke={kind:"revoke",leagueId:league,seasonId:season,operationKey:randomUUID(),reason:"Reprogramación por ausencia de ambos equipos",assignmentId:assignment,expectedVersion:currentAssignment.version,expectedMatchVersion:ack.matchVersion};
           await assert.rejects(mutateRefereeingInTransaction(tx,actors.capturistaAjeno,revoke));
           await mutateRefereeingInTransaction(tx,actors.comision,revoke);
@@ -155,10 +155,10 @@ export async function runReportAcceptance(f: Fixture) {
           const moved=await rescheduleAbsentMatchInTransaction(tx,actors.programador,move);
           assert.equal(moved.appliedVersion,ack.matchVersion+1);
           assert.equal((await rescheduleAbsentMatchInTransaction(tx,actors.programador,move)).replayed,true);
-          const updated=await tx.matches.findUniqueOrThrow({where:{id:match},include:{match_statuses:true}});
+          const updated=await tx.matches.findUniqueOrThrow({where:{id:match},select:{starts_at:true,match_statuses:{select:{code:true}}}});
           assert.equal(updated.match_statuses.code,"RESCHEDULED");
           assert.equal(updated.starts_at?.toISOString(),"2026-12-05T18:00:00.000Z");
-          const reset=await tx.match_reports.findUniqueOrThrow({where:{id:ack.reportId}});
+          const reset=await tx.match_reports.findUniqueOrThrow({where:{id:ack.reportId},select:{version:true,draft_data:true}});
           assert.equal(reset.version,ack.reportVersion+1);
           assert.equal((reset.draft_data as {draft:{noShow?:unknown}}).draft.noShow,undefined);
           assert.equal(await tx.match_status_history.count({where:{id:move.operationId}}),1);
@@ -222,12 +222,12 @@ export async function runReportAcceptance(f: Fixture) {
         const official=await tx.match_results.findUniqueOrThrow({where:{match_id:match},select:{source:true,offending_team_id:true,home_score:true,away_score:true}});
         assert.equal(official.source,"DEFAULT");assert.equal(official.offending_team_id,teams[absent==='HOME'?0:1]);
         assert.equal(official.home_score,absent==='HOME'?0:1);assert.equal(official.away_score,absent==='HOME'?1:0);
-        assert.equal((await tx.match_reports.findUniqueOrThrow({where:{id:recorded.id}})).status,"CONFIRMED");
-        assert.equal((await tx.matches.findUniqueOrThrow({where:{id:match},include:{match_statuses:true}})).match_statuses.code,"FINISHED");
+        assert.equal((await tx.match_reports.findUniqueOrThrow({where:{id:recorded.id},select:{status:true}})).status,"CONFIRMED");
+        assert.equal((await tx.matches.findUniqueOrThrow({where:{id:match},select:{match_statuses:{select:{code:true}}}})).match_statuses.code,"FINISHED");
         if(playoff) {
           const winner=teams[absent==='HOME'?1:0];
-          assert.equal((await tx.brackets.findUniqueOrThrow({where:{id:sourceBracket!}})).winner_id,winner);
-          assert.equal((await tx.brackets.findUniqueOrThrow({where:{id:nextBracket!}})).team_a_id,winner);
+          assert.equal((await tx.brackets.findUniqueOrThrow({where:{id:sourceBracket!},select:{winner_id:true}})).winner_id,winner);
+          assert.equal((await tx.brackets.findUniqueOrThrow({where:{id:nextBracket!},select:{team_a_id:true}})).team_a_id,winner);
           assert.equal(await tx.standing_versions.count({where:{group_id:group}}),beforeStandings);
         } else {
           const standing=await tx.$queryRaw<{season_team_id:string;points:number;score_for:number}[]>`SELECT e.season_team_id,e.points::int AS points,e.score_for FROM sports_management.standing_entries e JOIN sports_management.standing_versions v ON v.id=e.standing_version_id WHERE v.group_id=${group}::uuid`;
@@ -247,12 +247,12 @@ export async function runReportAcceptance(f: Fixture) {
     try {
       await assert.rejects(getPrisma().$transaction(async tx=>{
         await tx.$queryRaw`SELECT set_config('app.user_id',${actors.capturista},true),set_config('app.reason','Prueba sintética de expedientes',true)`;
-        const report=await tx.match_reports.create({data:{match_id:match,client_id:randomUUID(),captured_by:actors.capturista,source:"MOBILE"}});
+        const report=await tx.match_reports.create({data:{match_id:match,client_id:randomUUID(),captured_by:actors.capturista,source:"MOBILE"},select:{id:true}});
         const sport=await tx.seasons.findUniqueOrThrow({where:{id:season},select:{sport_id:true}});
-        const types=await tx.event_types.findMany({where:{sport_id:sport.sport_id,code:{in:["CAUTION","SENDING_OFF","SERIOUS_INCIDENT"]}}});
+        const types=await tx.event_types.findMany({where:{sport_id:sport.sport_id,code:{in:["CAUTION","SENDING_OFF","SERIOUS_INCIDENT"]}},select:{id:true,code:true}});
         for(const [i,code] of ["CAUTION","CAUTION","SENDING_OFF","SERIOUS_INCIDENT"].entries()) {
           const type=types.find(item=>item.code===code);assert.ok(type);
-          await tx.match_events.create({data:{id:caseEventIds[i],match_report_id:report.id,event_type_id:type.id,description:code==="SERIOUS_INCIDENT"?"Incidente sintético":""}});
+          await tx.match_events.create({data:{id:caseEventIds[i],match_report_id:report.id,event_type_id:type.id,description:code==="SERIOUS_INCIDENT"?"Incidente sintético":""},select:{id:true}});
         }
         const context={actorId:actors.capturista,matchId:match,reportId:report.id,operationId:randomUUID(),expectedMatchVersion:1,homeScore:0,awayScore:0,eventIds:caseEventIds,dismissals:[{eventId:caseEventIds[1],playerId:registrations[0],teamId:teams[0],reason:"SECOND_CAUTION" as const},{eventId:caseEventIds[2],playerId:registrations[1],teamId:teams[1],reason:"DIRECT_RED" as const}]};
         await openIncidentCases(tx,context);await openIncidentCases(tx,context);
@@ -280,7 +280,7 @@ export async function runReportAcceptance(f: Fixture) {
       const clock = structuredClone(started.clock!);
       clock.phaseStartedAt = new Date(Date.now() - 48 * 60_000).toISOString();
       clock.boundaries!.firstStartedAt = clock.phaseStartedAt;
-      await tx.match_reports.update({ where: { id: started.reportId }, data: { draft_data: { formatVersion: 1, draft: own.draft, clock } } });
+      await tx.match_reports.update({ where: { id: started.reportId }, data: { draft_data: { formatVersion: 1, draft: own.draft, clock } }, select: { id: true } });
       const entered = next(started.reportVersion); entered.kind = "save";
       entered.draft.events = [{ id: randomUUID(), typeCode: "SUBSTITUTION", teamId: teams[0],
         playerId: registrations[3], outgoingPlayerId: registrations[0], replacementCaptainId: registrations[3],
@@ -297,7 +297,7 @@ export async function runReportAcceptance(f: Fixture) {
       assert.deepEqual(await period(), { entry_minute: 20, exit_minute: 48 });
       assert.deepEqual(await prepareLineups(tx, actors.capturista, end), rest, "Reintento idempotente");
       // Nueva lectura del borrador persistido y nuevo guardado durante el descanso.
-      const reopened = await tx.match_reports.findUniqueOrThrow({ where: { id: rest.reportId } });
+      const reopened = await tx.match_reports.findUniqueOrThrow({ where: { id: rest.reportId }, select: { draft_data: true } });
       const stored = reopened.draft_data as unknown as { draft: ReportDraft };
       const again = { ...next(rest.reportVersion), kind: "save" as const, draft: stored.draft };
       await prepareLineups(tx, actors.capturista, again);
@@ -311,7 +311,7 @@ export async function runReportAcceptance(f: Fixture) {
     await db.query("INSERT INTO sports_management.venue_availability(venue_id,starts_at,ends_at,type) SELECT venue_id,starts_at+interval '1 day',ends_at+interval '1 day','AVAILABLE' FROM sports_management.venue_availability WHERE venue_id=(SELECT venue_id FROM sports_management.matches WHERE id=$1)",[match]);
     const futureMatch=await scalar("INSERT INTO sports_management.matches(season_id,group_id,matchday_id,number,home_team_id,away_team_id,venue_id,starts_at,ends_at,reserved_until,status_id) SELECT season_id,group_id,matchday_id,'FUTURE-16',home_team_id,away_team_id,venue_id,starts_at+interval '1 day',ends_at+interval '1 day',reserved_until+interval '1 day',sports_management.get_match_status_id('CONFIRMED') FROM sports_management.matches WHERE id=$1 RETURNING id",[match]);
     await assert.rejects(getPrisma().$transaction(async tx=>{
-      const future=await tx.matches.findUniqueOrThrow({where:{id:futureMatch}});
+      const future=await tx.matches.findUniqueOrThrow({where:{id:futureMatch},select:{id:true,version:true}});
       const reserve={...structuredClone(pre),kind:"save" as const,operationId:randomUUID(),matchId:future.id,expectedMatchVersion:future.version};
       const reserved=await prepareLineups(tx,actors.capturista,reserve);
       const own=structuredClone(pre);own.operationId=randomUUID();own.draft.lineups[0].participationHalf=1;
@@ -321,11 +321,11 @@ export async function runReportAcceptance(f: Fixture) {
       assert.equal(started.clock?.phase,"FIRST_HALF");assert.ok(started.clock?.boundaries?.firstStartedAt);
       assert.equal(started.clock?.boundaries?.firstEndedAt,undefined);
       assert.deepEqual(await prepareLineups(tx,actors.capturista,start),started);
-      assert.equal((await tx.matches.findUniqueOrThrow({where:{id:match},include:{match_statuses:true}})).match_statuses.code,"IN_PROGRESS");
-      const reopened=await tx.match_reports.findUniqueOrThrow({where:{id:started.reportId}});
+      assert.equal((await tx.matches.findUniqueOrThrow({where:{id:match},select:{match_statuses:{select:{code:true}}}})).match_statuses.code,"IN_PROGRESS");
+      const reopened=await tx.match_reports.findUniqueOrThrow({where:{id:started.reportId},select:{draft_data:true}});
       assert.equal((reopened.draft_data as {clock:{phase:string}}).clock.phase,"FIRST_HALF");
       assert.equal(await tx.player_period_participations.count({where:{lineups:{match_report_id:started.reportId},period_number:1,entry_minute:0,exit_minute:null}}),1);
-      const pending=await tx.match_reports.findUniqueOrThrow({where:{id:reserved.reportId}});
+      const pending=await tx.match_reports.findUniqueOrThrow({where:{id:reserved.reportId},select:{draft_data:true}});
       assert.equal((pending.draft_data as {clock?:unknown}).clock,undefined);
       assert.equal(await tx.lineups.count({where:{match_report_id:reserved.reportId}}),reserve.draft.lineups.length);
       assert.equal(await tx.player_period_participations.count({where:{lineups:{match_report_id:reserved.reportId}}}),0);
@@ -393,6 +393,54 @@ export async function runReportAcceptance(f: Fixture) {
       const ended=await clockMutation(tx,actors.capturista,{...afterChange(7),kind:"clock",clockAction:{type:"end-half"}});assert.equal(ended.clock?.phase,"ENDED");
       throw Error("CLOCK_TEST_ROLLBACK");
     },{timeout:30000}),/CLOCK_TEST_ROLLBACK/);
+
+    // Prórroga de liguilla a través del servicio real de cédula, con RLS activo.
+    // La preparación de la llave y el reglamento se revierte al terminar el caso.
+    const calendarRow=(await db.query("SELECT parameter_value FROM sports_management.competition_rule_parameters WHERE competition_rule_id=$1 AND parameter_key='calendar'",[rule])).rows[0];
+    const playoffCalendar={...calendarRow.parameter_value,playoff:{regularDeadline:'2026-12-04',dates:['2026-12-05','2026-12-06','2026-12-07'],format:{quarterfinals:'SINGLE',semifinals:'SINGLE',final:'SINGLE'},preliminaryTiebreaker:'EXTRA_TIME_PENALTIES'}};
+    const extraRule=await scalar('INSERT INTO sports_management.competition_rules(season_id,version_number) SELECT $1,coalesce(max(version_number),0)+1 FROM sports_management.competition_rules WHERE season_id=$1 RETURNING id',[season]);
+    await db.query("INSERT INTO sports_management.competition_rule_parameters(competition_rule_id,parameter_key,parameter_value,validated_by,requires_validation) VALUES($1,'calendar',$2,$3,false)",[extraRule,JSON.stringify(playoffCalendar),actors.comision]);
+    await db.query("UPDATE sports_management.competition_rules SET status='APPROVED',approved_by=$2,approved_at=now() WHERE id=$1",[extraRule,actors.comision]);
+    const extraStage=await scalar("INSERT INTO sports_management.competition_stages(season_id,season_category_id,competition_rule_id,name,sort_order,format) VALUES($1,$2,$3,'Liguilla de reloj',99,$4) RETURNING id",[season,sc,extraRule,JSON.stringify({kind:'PLAYOFF_8',thirdPlace:true})]);
+    const extraBracket=await scalar('INSERT INTO sports_management.brackets(stage_id,season_id,number,team_a_id,team_b_id) VALUES($1,$2,7,$3,$4) RETURNING id',[extraStage,season,teams[0],teams[1]]);
+    await db.query('INSERT INTO sports_management.bracket_matches(bracket_id,match_id,leg_number) VALUES($1,$2,1)',[extraBracket,match]);
+    await db.query('UPDATE sports_management.matches SET stage_id=$2 WHERE id=$1',[match,extraStage]);
+    try {
+      await assert.rejects(getPrisma().$transaction(async tx=>{
+        const tieDraft=structuredClone(draft);
+        tieDraft.events.push({id:randomUUID(),typeCode:'OWN_GOAL',teamId:teams[0],playerId:registrations[0],outgoingPlayerId:null,periodNumber:1,minute:5,description:'Autogol para empatar la final'});
+        tieDraft.score.away=1;
+        const saved=await clockMutation(tx,actors.capturista,{...command(1),draft:tieDraft});
+        let reportVersion=saved.reportVersion, matchVersion=saved.matchVersion;
+        const now=Date.now();
+        const clockAction=async(action:ReportCommand['clockAction'],minutesAgo:number)=>{
+          const ack=await clockMutation(tx,actors.capturista,{...command(reportVersion),kind:'clock',draft:tieDraft,expectedMatchVersion:matchVersion,clockAction:action,operationId:randomUUID()},'live',now-minutesAgo*60000);
+          reportVersion=ack.reportVersion;matchVersion=ack.matchVersion;return ack;
+        };
+        await clockAction({type:'start',halfMinutes:45,breakMinutes:15},90);
+        await clockAction({type:'end-half'},85);
+        await clockAction({type:'start-second'},84);
+        const regular=await clockAction({type:'end-half'},83);
+        assert.equal(regular.clock?.phase,'ENDED');
+        assert.equal(regular.extraTimeRequired,true);
+        await assert.rejects(clockMutation(tx,actors.capturista,{...command(reportVersion),kind:'confirm',draft:tieDraft,expectedMatchVersion:matchVersion}),/PLAYOFF_EXTRA_TIME_REQUIRED/);
+        const extra=await clockAction({type:'start-extra'},40);
+        assert.equal(extra.clock?.phase,'EXTRA_FIRST');
+        await clockAction({type:'end-half'},25);
+        await clockAction({type:'start-extra-second'},24);
+        const finished=await clockAction({type:'end-half'},9);
+        assert.equal(finished.clock?.phase,'EXTRA_ENDED');
+        assert.equal(finished.clock?.boundarySources?.extraSecondEndedAt,'server');
+        await assert.rejects(clockMutation(tx,actors.capturista,{...command(reportVersion),kind:'confirm',draft:tieDraft,expectedMatchVersion:matchVersion}),/INCOMPLETE_REPORT/);
+        throw Error('PLAYOFF_EXTRA_CLOCK_ROLLBACK');
+      },{timeout:60000}),/PLAYOFF_EXTRA_CLOCK_ROLLBACK/);
+    } finally {
+      await db.query('UPDATE sports_management.matches SET stage_id=NULL WHERE id=$1',[match]);
+      await db.query('DELETE FROM sports_management.bracket_matches WHERE bracket_id=$1',[extraBracket]);
+      await db.query('DELETE FROM sports_management.brackets WHERE id=$1',[extraBracket]);
+      await db.query('DELETE FROM sports_management.competition_stages WHERE id=$1',[extraStage]);
+    }
+    console.log('Cédula de liguilla: empate regular bloquea confirmación; dos tiempos extra quedan registrados en PostgreSQL y RLS.');
 
     assert.equal((await getReportPage(actors.arbitro,match)).report.tactics![teams[0]].formation,"4-2-3-1");
     const times=(await db.query("SELECT l.registration_id,p.entry_minute,p.exit_minute FROM sports_management.lineups l JOIN sports_management.player_period_participations p ON p.lineup_id=l.id WHERE l.match_report_id=$1",[receipt.reportId])).rows;
@@ -590,6 +638,50 @@ export async function runReportAcceptance(f: Fixture) {
       assert.ok((await getCaptureMatches(actors.capturista)).some(row=>row.id===match));
       await assert.rejects(getReportPage(actors.arbitro,match));
       assert.ok(await getReportPage(actors.capturista,match),"DATA_ENTRY no utiliza la designación del árbitro");
+      const finalMatch=await scalar("INSERT INTO sports_management.matches(season_id,group_id,matchday_id,number,home_team_id,away_team_id,venue_id,starts_at,ends_at,reserved_until,status_id) SELECT season_id,group_id,matchday_id,'FINAL-EXTRA-147',home_team_id,away_team_id,venue_id,starts_at+interval '4 hours',ends_at+interval '4 hours',reserved_until+interval '4 hours',sports_management.get_match_status_id('CONFIRMED') FROM sports_management.matches WHERE id=$1 RETURNING id",[match]);
+      const finalCommand=(version:number):ReportCommand=>({...command(version),matchId:finalMatch});
+      const finalAssignment=await scalar("INSERT INTO sports_management.referee_assignments(match_id,referee_id,created_by) VALUES($1,$2,$3) RETURNING id",[finalMatch,referee,actors.comision]);
+      await db.query("UPDATE sports_management.referee_assignments SET status='APPROVED',approved_by=$2,approved_at=now(),approved_identity_version=1 WHERE id=$1",[finalAssignment,actors.comision]);
+      // Captura y confirmación real usan transacciones distintas: READ COMMITTED
+      // para reloj/participación y SERIALIZABLE para resultado, tabla y llave.
+      const finalQualifiers=[...teams.slice(0,2),...Array.from({length:6},()=>randomUUID())].map((teamId,index)=>({teamId,rank:index+1}));
+      const finalStage=await scalar("INSERT INTO sports_management.competition_stages(season_id,season_category_id,competition_rule_id,name,sort_order,format) VALUES($1,$2,$3,'Final con prórroga',100,$4) RETURNING id",[season,sc,extraRule,JSON.stringify({kind:'PLAYOFF_8',thirdPlace:true,qualifiers:finalQualifiers})]);
+      const finalBracket=await scalar('INSERT INTO sports_management.brackets(stage_id,season_id,number,team_a_id,team_b_id) VALUES($1,$2,7,$3,$4) RETURNING id',[finalStage,season,teams[0],teams[1]]);
+      await db.query('INSERT INTO sports_management.bracket_matches(bracket_id,match_id,leg_number) VALUES($1,$2,1)',[finalBracket,finalMatch]);
+      await db.query('UPDATE sports_management.matches SET stage_id=$2 WHERE id=$1',[finalMatch,finalStage]);
+      const current=await getReportPage(actors.capturista,finalMatch);
+      // La final usa jugadores distintos del partido ya finalizado: así se
+      // prueba el reloj de esta cédula sin arrastrar participaciones previas.
+      const finalRegistrations=await createSyntheticRoster(true);
+      const tied=JSON.parse(registrations.reduce((value,oldId,index)=>value.replaceAll(oldId,finalRegistrations[index]),JSON.stringify(draft))) as ReportDraft;
+      tied.events.forEach(event=>{event.id=randomUUID();});
+      tied.events.push({id:randomUUID(),typeCode:'OWN_GOAL',teamId:teams[0],playerId:finalRegistrations[0],outgoingPlayerId:null,periodNumber:1,minute:5,description:'Empate de final sintética'});
+      tied.score.away=1;tied.signatures={};
+      const prematch=structuredClone(tied);
+      prematch.events=[];prematch.score={home:null,away:null};prematch.lineups.forEach(row=>{row.periods=[];});
+      const sealedFinal=await mutateReport(actors.capturista,{...finalCommand(current.report.version),kind:'lock-lineups',expectedMatchVersion:current.match.version,draft:prematch});
+      const capturedAt=Date.now();
+      let saved=await getPrisma().$transaction(tx=>clockMutation(tx,actors.capturista,{...finalCommand(sealedFinal.reportVersion),kind:'clock',draft:prematch,expectedMatchVersion:sealedFinal.matchVersion,clockAction:{type:'start',halfMinutes:45,breakMinutes:15},operationId:randomUUID()},'live',capturedAt-90*60000),{timeout:30000});
+      saved=await mutateReport(actors.capturista,{...finalCommand(saved.reportVersion),expectedMatchVersion:saved.matchVersion,draft:tied});
+      for(const [action,minutesAgo] of [[{type:'end-half'},85],[{type:'start-second'},84],[{type:'end-half'},83],[{type:'start-extra'},40],[{type:'end-half'},25],[{type:'start-extra-second'},24],[{type:'end-half'},9]] as const) {
+        saved=await getPrisma().$transaction(tx=>clockMutation(tx,actors.capturista,{...finalCommand(saved.reportVersion),kind:'clock',draft:tied,expectedMatchVersion:saved.matchVersion,clockAction:action,operationId:randomUUID()},'live',capturedAt-minutesAgo*60000),{timeout:30000});
+      }
+      assert.equal(saved.clock?.phase,'EXTRA_ENDED');
+      const finalStorage=localSignatureStorage(directory);
+      for(let index=0;index<2;index++) {
+        const signed=await uploadReportSignature(actors.capturista,{operationId:randomUUID(),matchId:finalMatch,teamId:teams[index],captainId:finalRegistrations[index===0?3:1],expectedMatchVersion:saved.matchVersion,expectedReportVersion:saved.reportVersion,draft:structuredClone(tied),image:'data:image/png;base64,'+png.toString('base64')},finalStorage);
+        tied.signatures[teams[index]]=signed.fileId;
+      }
+      saved=await mutateReport(actors.capturista,{...finalCommand(saved.reportVersion),draft:tied,expectedMatchVersion:saved.matchVersion});
+      const finalReceipt=await mutateReport(actors.capturista,{...finalCommand(saved.reportVersion),kind:'confirm',draft:tied,expectedMatchVersion:saved.matchVersion});
+      assert.equal(finalReceipt.status,'CONFIRMED');
+      assert.deepEqual((await db.query('SELECT home_score,away_score FROM sports_management.match_results WHERE match_id=$1',[finalMatch])).rows,[{home_score:1,away_score:1}]);
+      assert.equal((await db.query('SELECT winner_id FROM sports_management.brackets WHERE id=$1',[finalBracket])).rows[0].winner_id,null);
+      const {confirmPlayoffPenaltiesForActor}=await import('../../src/features/competitions/server/playoff-penalties');
+      const penalty={seasonId:season,bracketId:finalBracket,operationId:randomUUID(),firstScore:4,secondScore:3,reason:'Desempate de final sintética'};
+      assert.deepEqual(await confirmPlayoffPenaltiesForActor(actors.lector,penalty),{winnerId:teams[0],replayed:false});
+      assert.deepEqual(await confirmPlayoffPenaltiesForActor(actors.lector,penalty),{winnerId:teams[0],replayed:true});
+      console.log('Final de liguilla: cédula firmada, prórroga, resultado oficial, penales y campeón sin duplicados: OK');
     }
     console.log("PDGLD-147 OK: PostgreSQL desechable, rol Preview/RLS, árbitro efectivo, DATA_ENTRY propio/ajeno, elegibilidad, dorsal histórico, periodos, marcador, firmas privadas/reintentos, versiones concurrentes, acuse y rollback.");
     if(f.serve){

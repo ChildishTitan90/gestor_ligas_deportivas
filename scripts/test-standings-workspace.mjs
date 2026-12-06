@@ -147,7 +147,9 @@ try {
       has_column_privilege('sports_management.standing_versions','calculation_data','UPDATE') AS can_write_snapshot,
       has_column_privilege('sports_management.standing_versions','version_number','UPDATE') AS can_write_number`);
     assert.deepEqual(privileges, { role: PREVIEW_ROLE, results_rls: true, versions_rls: true,
-      can_read_score: true, can_read_fingerprint: true, can_read_snapshot: true, can_write_score: false, can_write_version: true,
+      // La corrección oficial autorizada puede ajustar el marcador; la tabla
+      // validada conserva su huella, instantánea y número protegidos.
+      can_read_score: true, can_read_fingerprint: true, can_read_snapshot: true, can_write_score: true, can_write_version: true,
       can_write_validator: true, can_write_fingerprint: false, can_write_snapshot: false, can_write_number: false });
   } finally {
     await runtime.end();

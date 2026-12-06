@@ -16,12 +16,15 @@ export function LeagueSearch({ leagues, selectedLeagueId }: { leagues: League[];
   const [visits, setVisits] = useState<Record<string, number>>({});
 
   useEffect(() => {
+    let pending: ReturnType<typeof setTimeout> | undefined;
     try {
       const saved: unknown = JSON.parse(window.localStorage.getItem(storageKey) ?? "{}");
       if (saved && typeof saved === "object" && !Array.isArray(saved)) {
-        setVisits(Object.fromEntries(leagues.map(league => [league.id, Number((saved as Record<string, unknown>)[league.id]) || 0])));
+        const counts = Object.fromEntries(leagues.map(league => [league.id, Number((saved as Record<string, unknown>)[league.id]) || 0]));
+        pending = setTimeout(() => setVisits(counts), 0);
       }
     } catch { /* El buscador funciona también si el navegador bloquea el almacenamiento. */ }
+    return () => { if (pending !== undefined) clearTimeout(pending); };
   }, [leagues]);
 
   const normalized = fold(query.trim());

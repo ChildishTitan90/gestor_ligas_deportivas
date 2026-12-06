@@ -11,7 +11,8 @@ import {childEnvironment} from "./ci/delegate-isolated-runtime.mjs";
 
 // Herramienta manual de revisión, sin conexión heredada ni volúmenes. --serve
 // deja la aplicación disponible hasta Ctrl+C; el contenedor pertenece al proceso.
-const nonce = randomBytes(8).toString("hex"), container = `pdgld147-${nonce}`, database = `pdgld48_test_${nonce}`;
+const nonce = randomBytes(8).toString("hex"), existingContainer = process.env.PDGLD_TEST_POSTGRES_CONTAINER;
+const container = existingContainer || `pdgld147-${nonce}`, database = `pdgld48_test_${nonce}`;
 const docker = (args: string[]) => execFileSync("docker", args, { encoding:"utf8",windowsHide:true,stdio:["ignore","pipe","pipe"] }).trim();
 let created = false; let app: ReturnType<typeof spawn>|undefined; let db: pg.Client|undefined;
 const serve = process.argv.includes("--serve");
@@ -20,9 +21,13 @@ const appPort = automatedOffline ? "3298" : process.argv.includes("--http") ? "3
 const version=process.argv.find(a=>a.startsWith("--postgres="))?.split("=")[1]??"15";
 if(!["15","17"].includes(version))throw Error("INVALID_POSTGRES_VERSION");
 try {
-  docker(["run","-d","--name",container,"--label","pdgld.ticket=PDGLD-147","-e","POSTGRES_HOST_AUTH_METHOD=trust","-e",`POSTGRES_DB=${database}`,"-p","127.0.0.1::5432",`postgres:${version}`]); created=true;
+  if (existingContainer) docker(["exec",container,"createdb","-U","postgres",database]);
+  else docker(["run","-d","--name",container,"--label","pdgld.ticket=PDGLD-147","-e","POSTGRES_HOST_AUTH_METHOD=trust","-e",`POSTGRES_DB=${database}`,"-p","127.0.0.1::5432",`postgres:${version}`]);
+  created=true;
   const port=docker(["port",container,"5432/tcp"]).split(":").at(-1)!;
-  const adminUrl=`postgresql://postgres:synthetic-local-only@127.0.0.1:${port}/${database}`;
+  const adminUrl=existingContainer && process.env.DATABASE_URL
+    ? (()=>{const url=new URL(process.env.DATABASE_URL);url.pathname=`/${database}`;return url.toString();})()
+    : `postgresql://postgres:synthetic-local-only@127.0.0.1:${port}/${database}`;
   const runtimePassword=randomBytes(24).toString("hex");
   const runtimeUrl=`postgresql://gestor_ligas_preview:${runtimePassword}@127.0.0.1:${port}/${database}`;
   const env={...childEnvironment(process.env),NODE_ENV:"development" as const,
@@ -79,5 +84,8 @@ try {
   await runReportAcceptance({ db, actors, people, league, otherLeague, season, sc, category, rule, group, clubs, teams, match, presenting, scalar, runtimeUrl, env, runtimePassword, serve });
 } finally {
   if(app?.pid && app.exitCode===null){if(process.platform==="win32")spawnSync("taskkill",["/PID",String(app.pid),"/T","/F"],{windowsHide:true,stdio:"ignore"});else app.kill("SIGTERM");}
-  await db?.end();if(created)docker(["rm","-f",container]);
+  await db?.end();if(created) {
+    if(existingContainer) docker(["exec",container,"dropdb","-U","postgres","--if-exists","--force",database]);
+    else docker(["rm","-f",container]);
+  }
 }

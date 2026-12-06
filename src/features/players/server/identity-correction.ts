@@ -240,7 +240,7 @@ export async function decideIdentityCorrectionForActor(actorId: string, registra
                         await tx.audit_logs.create({ data: { user_id: actorId, action: "PLAYER_DOCUMENT_REVIEWED", table_name: "player_documents", entity_id: r.id, reason: "Acreditación de tutor conservada; sin nueva excepción", new_data: { documentId: doc.id, identityVersion: updated.identity_version, guardianAccredited: true, correctionId: row.id } } });
                     }
                 }
-                await tx.player_registrations.update({ where: { id: r.id }, data: { ...(r.status === "ACTIVE" ? { status: "INELIGIBLE" } : {}), identity_review_status: matches.length ? "REQUIRED" : "NOT_REQUIRED" } });
+                await tx.player_registrations.update({ where: { id: r.id }, data: { ...(r.status === "ACTIVE" ? { status: "INELIGIBLE" } : {}), identity_review_status: matches.length ? "REQUIRED" : "NOT_REQUIRED" }, select: { id: true } });
                 if (r.status === "ACTIVE")
                     await tx.player_status_history.create({ data: { registration_id: r.id, previous_status: "ACTIVE", new_status: "INELIGIBLE", user_id: actorId, reason: "Identidad corregida: requiere verificaciones vigentes y nueva habilitación" } });
                 const participations = await tx.player_category_participations.findMany({ where: { origin_registration_id: r.id, status: "AUTHORIZED", season_teams: { club_affiliations: { seasons: { status: { not: "CLOSED" } } } } }, orderBy: { id: "asc" } });

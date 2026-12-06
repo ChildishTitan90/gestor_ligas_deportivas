@@ -29,7 +29,7 @@ export const reportCommandSchema = z.strictObject({
 }).refine(command => (command.kind === "clock") === Boolean(command.clockAction), "La acción del reloj debe corresponder a la operación.");
 export type ReportDraft = z.infer<typeof draftSchema>;
 export type ReportCommand = z.infer<typeof reportCommandSchema>;
-export type ReportReceipt = { formatVersion: 1; operationId: string; matchId: string; reportId: string; reportVersion: number; matchVersion: number; status: "DRAFT" | "CONFIRMED"; lineupsLock?: { operationId: string; lockedAt: string }; clock?: MatchClock };
+export type ReportReceipt = { formatVersion: 1; operationId: string; matchId: string; reportId: string; reportVersion: number; matchVersion: number; status: "DRAFT" | "CONFIRMED"; lineupsLock?: { operationId: string; lockedAt: string }; clock?: MatchClock; extraTimeRequired?: boolean };
 export class ReportError extends Error {
   constructor(public readonly code: string, public readonly status = 409) { super(code); }
 }

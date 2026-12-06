@@ -182,13 +182,14 @@ insert.match_report_corrections = ['id','match_report_id','previous_version','pr
 update.match_results = ['home_score','away_score','version','validated_by','reason'];
 readColumns.standing_versions.push('status');
 for (const [table, columns] of Object.entries({
-  match_reports: ['id','match_id','version','status','confirmed_at','draft_data'],
-  matches: ['id','version','season_id','starts_at','deleted_at','matchday_id','group_id','home_team_id','away_team_id'],
-  seasons: ['id','league_id','name','sport_id'], groups: ['id','season_category_id'],
-  season_categories: ['id','category_id'], categories: ['id','name'], teams: ['id','name'], venues: ['id','name'],
-  match_results: ['id','match_id','home_score','away_score','version'], leagues: ['id','name'], sports: ['id','code'],
-  event_types: ['id','name','code'], lineups: ['id','match_report_id','registration_id','season_team_id','jersey_number','is_starter'],
-  player_registrations: ['id','person_id'], people: ['id','first_name','paternal_surname','maternal_surname'],
+  match_reports: ['id','match_id','version','status','source','captured_by','confirmed_at','draft_data','home_captain_signature_file_id','away_captain_signature_file_id'],
+  match_events: ['id','event_type_id','match_report_id','season_team_id','lineup_id','outgoing_lineup_id','period_number','minute','second','description'],
+  matches: ['id','number','version','season_id','starts_at','ends_at','reserved_until','deleted_at','matchday_id','group_id','stage_id','status_id','home_team_id','away_team_id','venue_id','schedule_proposal_id'],
+  seasons: ['id','league_id','name','sport_id','status','start_date','end_date','version','team_registration_closed_at'], groups: ['id','season_category_id','season_id','name'],
+  season_categories: ['id','category_id','season_id','competition_rule_id','type','eligibility_pending','player_policy','hierarchy_order','competition_format'], categories: ['id','name','league_id','sport_id'], teams: ['id','name','club_id','status'], venues: ['id','name','league_id','code','address','features','is_active','is_league_sports_complex','owner_club_id','match_duration_minutes','buffer_minutes'],
+  match_results: ['id','match_id','home_score','away_score','version'], leagues: ['id','name','is_active','timezone'], sports: ['id','code'],
+  event_types: ['id','name','code','sport_id','requires_disciplinary_case'], lineups: ['id','match_report_id','registration_id','season_team_id','jersey_number','is_starter'],
+  player_registrations: ['id','person_id','season_id','season_team_id','reference_number','jersey_number','status','withdrawn_at','registered_at','identity_review_status'], season_teams: ['id','team_id','club_id','season_id','season_category_id','group_id','status','enrolled_by','enrolled_at','enrollment_key','enrollment_hash'], people: ['id','first_name','paternal_surname','maternal_surname','birth_date','curp','identity_version'],
 })) readColumns[table] = [...new Set([...(readColumns[table] ?? []),...columns])];
 // Validación oficial: el servidor comprueba autorización y vigencia antes de actualizar.
 // El entorno Preview existente requiere volver a aplicar este plan con su cuenta administradora.

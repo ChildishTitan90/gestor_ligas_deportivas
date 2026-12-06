@@ -51,8 +51,12 @@ async function main() { try {
   await assert.doesNotReject(assertPlayoffDate(tx,match.id,'2030-07-07'));
   await assert.rejects(assertPlayoffDate(tx,match.id,'2030-07-08'),{code:'PLAYOFF_ROUND_DATE'});
   const venueId=randomUUID();
-  await assert.rejects(getRescheduleSlotsInTransaction(tx,item.actor,{matchId:match.id,venueId,date:'2030-07-08',expectedVersion:match.version}),{code:'PLAYOFF_ROUND_DATE'});
-  await assert.rejects(rescheduleAbsentMatchInTransaction(tx,item.actor,{matchId:match.id,operationId:randomUUID(),expectedVersion:match.version,venueId,startsAtLocal:'2030-07-08T12:00',reason:'Prueba de fecha incorrecta'}),{code:'PLAYOFF_ROUND_DATE'});
+  const expectRoundDate = async (action: () => Promise<unknown>) => {
+    try { await action(); assert.fail('Se aceptó una fecha fuera de la ronda'); }
+    catch (error) { if ((error as { code?: string }).code !== 'PLAYOFF_ROUND_DATE') throw error; }
+  };
+  await expectRoundDate(() => getRescheduleSlotsInTransaction(tx,item.actor,{matchId:match.id,venueId,date:'2030-07-08',expectedVersion:match.version}));
+  await expectRoundDate(() => rescheduleAbsentMatchInTransaction(tx,item.actor,{matchId:match.id,operationId:randomUUID(),expectedVersion:match.version,venueId,startsAtLocal:'2030-07-08T12:00',reason:'Prueba de fecha incorrecta'}));
  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
  await db.$transaction(async tx=>{
   await tx.$queryRaw`SELECT set_config('app.user_id',${item.actor},true),set_config('app.reason','Programar liguilla de prueba',true)`;

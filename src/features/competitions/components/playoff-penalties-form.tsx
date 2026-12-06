@@ -17,7 +17,7 @@ export function PlayoffPenaltiesForm({seasonId,candidate,onConfirmed}:{seasonId:
    const response=await fetch("/api/competitions/playoff-bracket",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"confirmPenalties",command:saved.current})});
    if(response.status>=500)throw Error("uncertain");
    const result=await response.json();
-   if(!response.ok) {saved.current=null;setUncertain(false);setMessage(response.status===403?"No tienes permiso para confirmar penales.":result.code==="PENALTIES_NOT_REQUIRED"?"Esta llave no requiere penales o aún no tiene resultados oficiales completos.":"No se pudo confirmar la tanda. Actualiza el cuadro y revisa los resultados.");return;}
+   if(!response.ok) {saved.current=null;setUncertain(false);setMessage(response.status===403?"No tienes permiso para confirmar penales.":result.code==="PENALTIES_NOT_REQUIRED"?"Esta llave todavía no requiere penales. Si el reglamento exige tiempo extra, termina y confirma ambos periodos en la cédula primero.":"No se pudo confirmar la tanda. Actualiza el cuadro y revisa los resultados.");return;}
    if(!result.winnerId)throw Error("uncertain");
    setMessage("Tanda confirmada. El ganador avanzó en la llave.");setUncertain(false);onConfirmed();
   } catch {setUncertain(true);setMessage("No se confirmó el resultado. Reintenta la misma solicitud o actualiza el cuadro.");}

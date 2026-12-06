@@ -15,10 +15,10 @@ export async function verifyRefereeingAdditions(c:{db:pg.Client;actors:Record<st
   const [runtime]=await prisma.$queryRaw<{role:string;rls:boolean}[]>`SELECT current_user::text AS role,(SELECT relrowsecurity FROM pg_class WHERE oid='sports_management.referee_presentation_credentials'::regclass) AS rls`;
   assert.equal(runtime.role,"gestor_ligas_preview");assert.equal(runtime.rls,true);
   const own=await getOwnAvailabilityWorkspaceForActor(c.actors.arbitro,c.league,c.season);assert.equal(own.canUpdate,true);
-  const interval={kind:"availability",operationKey:randomUUID(),leagueId:c.league,seasonId:c.season,refereeId:c.referee,expectedVersion:own.referee!.version,startsAt:"2026-12-11T16:00:00Z",endsAt:"2026-12-11T18:00:00Z",available:true,reason:"Disponibilidad propia sintética"};
+  const interval={kind:"availability",operationKey:randomUUID(),leagueId:c.league,seasonId:c.season,refereeId:c.referee,expectedVersion:own.referee!.version,startsAt:"2027-06-11T16:00:00Z",endsAt:"2027-06-11T18:00:00Z",available:true,reason:"Disponibilidad propia sintética"};
   const saved=await mutateOwnAvailability(c.actors.arbitro,interval);assert.deepEqual(await mutateOwnAvailability(c.actors.arbitro,interval),saved);
   const intervalRow = await prisma.referee_availability.findFirstOrThrow({where:{referee_id:c.referee,starts_at:new Date(interval.startsAt),ends_at:new Date(interval.endsAt)},select:{id:true}});
-  for (const [time,visible] of [["2026-12-11T17:59:59.999Z",true],[interval.endsAt,false],["2041-12-11T18:00:00Z",false]] as const) {
+  for (const [time,visible] of [["2027-06-11T17:59:59.999Z",true],[interval.endsAt,false],["2041-12-11T18:00:00Z",false]] as const) {
     const agenda = await prisma.$transaction(tx => readOwnAvailabilityWorkspace(tx,c.actors.arbitro,c.league,c.season,new Date(time)));
     assert.equal(agenda.intervals.some(i => i.id === intervalRow.id),visible);
   }

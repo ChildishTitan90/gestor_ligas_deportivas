@@ -121,7 +121,7 @@ export async function rescheduleAbsentMatchInTransaction(tx:Prisma.TransactionCl
     user_id:actorId,reason:input.reason,expected_version:input.expectedVersion}});
   if (absent && report) {
     const emptyDraft={lineups:[],captains:{},events:[],score:{home:null,away:null},remarks:"",incidents:"",signatures:{}};
-    await tx.match_reports.update({where:{id:report.id},data:{version:{increment:1},remarks:"",draft_data:{formatVersion:1,draft:emptyDraft}}});
+    await tx.match_reports.update({where:{id:report.id},data:{version:{increment:1},remarks:"",draft_data:{formatVersion:1,draft:emptyDraft}},select:{id:true}});
   }
   let pdfVersion:number|null=null;
   if(seasons[0].proposal_id) {

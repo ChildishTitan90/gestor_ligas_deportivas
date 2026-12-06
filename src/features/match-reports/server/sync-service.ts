@@ -18,7 +18,7 @@ export async function prepareOwnReport(actorId: string, matchId: string) {
     // reportAccess restricts REFEREE to their effective assignment and preserves
     // the existing DATA_ENTRY league/club authorization.
     assertCaptureState(match);
-    const report = await tx.match_reports.findUnique({ where: { match_id: matchId } });
+    const report = await tx.match_reports.findUnique({ where: { match_id: matchId }, select: { id: true, version: true, status: true, confirmed_at: true, draft_data: true } });
     if (report && report.status !== "DRAFT") throw new ReportError("REPORT_LOCKED");
     const evaluation = await evaluateAuthorizedMatchInTransaction(tx, match);
     const draft = (report?.draft_data as { draft?: ReportDraft } | undefined)?.draft ??

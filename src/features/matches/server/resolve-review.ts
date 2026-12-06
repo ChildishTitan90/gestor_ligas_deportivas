@@ -38,7 +38,7 @@ export async function cancelReviewedMatchInTransaction(tx:Prisma.TransactionClie
   if(await tx.match_results.findUnique({where:{match_id:match.id},select:{id:true}}))throw new MatchTransitionError("MATCH_RESULT_EXISTS");
   const canceled=await tx.match_statuses.findUniqueOrThrow({where:{code:"CANCELED"},select:{id:true}});
   await tx.$queryRaw`SELECT set_config('app.user_id',${actorId},true),set_config('app.reason',${input.reason},true),set_config('app.correlation_id',${input.operationId},true)`;
-  await tx.matches.update({where:{id:match.id},data:{status_id:canceled.id,version:{increment:1}}});
+  await tx.matches.update({where:{id:match.id},data:{status_id:canceled.id,version:{increment:1}},select:{id:true}});
   const history=await tx.match_status_history.create({data:{id:input.operationId,match_id:match.id,previous_status_id:match.status_id,new_status_id:canceled.id,
     user_id:actorId,reason:input.reason,expected_version:input.expectedVersion},select:{created_at:true}});
   if(season[0].proposal_id) {

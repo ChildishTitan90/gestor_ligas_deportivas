@@ -4,14 +4,14 @@ import { useId, useState } from "react";
 import { SelectField } from "@/components/ui/select-field";
 
 type Format = "SINGLE" | "HOME_AND_AWAY";
-export type PlayoffSettings = { regularDeadline: string; format: { quarterfinals: Format; semifinals: Format; final: Format }; preliminaryTiebreaker: "STANDING_POSITION" | "PENALTIES"; dates?: string[]; venuePolicy?: {mode:"HOME"}|{mode:"NEUTRAL";venueIds:string[]} };
+export type PlayoffSettings = { regularDeadline: string; format: { quarterfinals: Format; semifinals: Format; final: Format }; preliminaryTiebreaker: "STANDING_POSITION" | "PENALTIES" | "EXTRA_TIME_PENALTIES" | "DIRECT_PENALTIES"; dates?: string[]; venuePolicy?: {mode:"HOME"}|{mode:"NEUTRAL";venueIds:string[]} };
 const roundOptions = [{ value: "SINGLE", label: "Partido único" }, { value: "HOME_AND_AWAY", label: "Ida y vuelta" }];
 export function PlayoffFields({ initial, seasonStart, seasonEnd, venues }: { initial?: PlayoffSettings; seasonStart?: string; seasonEnd?: string; venues:{id:string;name:string;code:string;active:boolean}[] }) {
   const prefix = useId();
   const [enabled, setEnabled] = useState(Boolean(initial));
   const [venueMode,setVenueMode]=useState(initial?.venuePolicy?.mode ?? "HOME");
   const [neutralIds,setNeutralIds]=useState<string[]>(initial?.venuePolicy?.mode === "NEUTRAL" ? initial.venuePolicy.venueIds : []);
-  const [values, setValues] = useState<PlayoffSettings>(initial ?? { regularDeadline: "", format: { quarterfinals: "SINGLE", semifinals: "SINGLE", final: "SINGLE" }, preliminaryTiebreaker: "PENALTIES" });
+  const [values, setValues] = useState<PlayoffSettings>(initial ?? { regularDeadline: "", format: { quarterfinals: "SINGLE", semifinals: "SINGLE", final: "SINGLE" }, preliminaryTiebreaker: "EXTRA_TIME_PENALTIES" });
   const rounds = [["quarterfinals", "Cuartos de final", "playoffQuarterfinals"], ["semifinals", "Semifinales", "playoffSemifinals"], ["final", "Final", "playoffFinal"]] as const;
   const [dates, setDates] = useState<Record<string, string>>(() => {
     let index = 0; const result: Record<string, string> = {};
@@ -33,8 +33,8 @@ export function PlayoffFields({ initial, seasonStart, seasonEnd, venues }: { ini
           return <label key={dateKey} className="block">{label} · {values.format[key] === "SINGLE" ? "partido único" : index === 0 ? "ida" : "vuelta"}<input className="mt-1 min-h-12 w-full rounded-xl border border-border bg-surface p-3" type="date" name="playoffDates" required min={values.regularDeadline || seasonStart} max={seasonEnd} value={dates[dateKey] ?? ""} onChange={event => setDates({ ...dates, [dateKey]: event.target.value })} /></label>;
         }))}
       </div>
-      <div><label htmlFor={`${prefix}-tiebreaker`} className="block">Desempate en cuartos y semifinales</label><SelectField id={`${prefix}-tiebreaker`} name="playoffTiebreaker" value={values.preliminaryTiebreaker} options={[{ value: "STANDING_POSITION", label: "Mejor posición" }, { value: "PENALTIES", label: "Penales" }]} searchable={false} onValueChange={value => setValues({ ...values, preliminaryTiebreaker: value as PlayoffSettings["preliminaryTiebreaker"] })} /></div>
-      <p className="text-sm text-muted">Si ambos equipos tienen el mismo puesto, se usan penales. En la final empatada siempre se usan penales.</p>
+      <div><label htmlFor={`${prefix}-tiebreaker`} className="block">Desempate de la liguilla</label><SelectField id={`${prefix}-tiebreaker`} name="playoffTiebreaker" value={values.preliminaryTiebreaker} options={[{ value: "EXTRA_TIME_PENALTIES", label: "Tiempo extra y después penales", description: "Dos tiempos de 15 minutos; si persiste el empate, tanda." }, { value: "DIRECT_PENALTIES", label: "Penales directos", description: "Tanda al terminar el tiempo regular." }, { value: "STANDING_POSITION", label: "Mejor posición en cuartos y semifinales", description: "En final y tercer lugar: tiempo extra y después penales." }, ...(values.preliminaryTiebreaker === "PENALTIES" ? [{ value: "PENALTIES", label: "Penales directos (regla anterior)" }] : [])]} searchable={false} onValueChange={value => setValues({ ...values, preliminaryTiebreaker: value as PlayoffSettings["preliminaryTiebreaker"] })} /></div>
+      <p className="text-sm text-muted">La elección se guarda en las reglas del torneo. Con mejor posición, final y tercer lugar se definen con tiempo extra y, si hace falta, penales.</p>
     </>}
   </fieldset>;
 }
