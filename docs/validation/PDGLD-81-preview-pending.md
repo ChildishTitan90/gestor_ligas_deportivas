@@ -32,3 +32,28 @@ del proyecto de pruebas por el canal privado del equipo:
 
 La provisión remota requiere la conexión administrativa y su CA; ninguna
 cuenta local de demostración sustituye esos datos.
+
+## Correcciones del PR y alcance de la comprobación
+
+- La generación de programación selecciona solo nombre y estado del equipo y
+  estado del club; evita solicitar columnas privadas de `teams` al rol Preview.
+- El plan permite insertar `reviewed_by`, `published_by`, `published_at` y
+  `previous_publication_id` al reemplazar una publicación aprobada.
+- `tests/integration/publication-preview-acl.test.mjs` comprobó en la base
+  local existente una inserción con esas cuatro columnas mediante un rol
+  restringido y RLS, dentro de una transacción revertida.
+- `scripts/check-portal-regressions-local.mts` comprobó en la misma base que
+  un resultado oficial conserva la cancha oculta y que una liga con una
+  publicación anterior sigue visible pese a 401 publicaciones ajenas más
+  recientes. La transacción también se revirtió.
+- La aceptación de cédula en PostgreSQL 15 y 17 del CI ahora incluye el
+  recorrido con rol Preview/RLS: publicación de programación con cancha oculta
+  y eventos en vivo, guardado desde Chrome, actualización provisional,
+  confirmación y una sola publicación oficial con cancha oculta.
+- La prueba de programación `test:scheduling:preview` se ejecuta en el CI con
+  PostgreSQL 15 y 17, rol Preview y RLS, para detectar lecturas de columnas
+  fuera del plan antes de integrar. No se ejecutó localmente porque crea un
+  contenedor y una base nueva, que el PO pidió evitar en su equipo.
+
+Estas pruebas locales no modificaron Preview remoto. El resultado de la nueva
+ejecución de CI se debe registrar tras subir este commit.

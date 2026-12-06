@@ -608,6 +608,16 @@ export async function runReportAcceptance(f: Fixture) {
       const reconstructed=prepareReportAttempt(normalPage,{id:randomUUID(),kind:'confirm',expectedReportVersion:normalPage.report.version,expectedMatchVersion:normalPage.match.version,snapshot:normalPage.report}).command.draft;
       const original=(await db.query('SELECT draft_data FROM sports_management.match_reports WHERE match_id=$1',[match])).rows[0].draft_data.draft;
       for(const key of Object.keys(original)) assert.deepEqual(reconstructed[key as keyof typeof reconstructed],original[key],`La reapertura cambió el campo ${key}`);
+      // La versión pública ya aprobada permite cronología provisional, pero oculta la cancha.
+      // La app usa gestor_ligas_preview con RLS para guardar y confirmar esta cédula.
+      const scheduleSource={matchVersion:normalPage.match.version,proposalId:randomUUID(),proposalVersion:1};
+      await db.query("SELECT set_config('app.user_id',$1,false),set_config('app.reason','Preparar programación pública de aceptación',false)",[actors.comision]);
+      const initialSchedule=await scalar(`INSERT INTO sports_management.publications
+        (league_id,season_id,match_id,type,status,public_data,source_ref,created_by,reviewed_by,published_by,published_at)
+        VALUES($1,$2,$3,'SCHEDULE','PUBLISHED',$4::jsonb,$5::jsonb,$6,$7,$8,now()) RETURNING id`,
+        [league,season,match,JSON.stringify({formatVersion:1,source:scheduleSource,policy:{venue:false,liveEvents:true},
+          match:{id:match,category:'Categoría de prueba',round:'Jornada 1',home:'Local',away:'Visitante',date:null,venue:null,status:'Programado'}}),
+          JSON.stringify(scheduleSource),actors.programador,actors.comision,actors.lector]);
       // Confirmación normal desde la misma interfaz, con cédula firmada y guardada.
       const normalBrowser=await launchChrome(base);
       try {
@@ -619,6 +629,10 @@ export async function runReportAcceptance(f: Fixture) {
         await clickUntil('Resumen',"Boolean([...document.querySelectorAll('button')].find(b=>b.getClientRects().length&&b.textContent.trim()==='Solicitar confirmación'))");
         await normalBrowser.evaluate("[...document.querySelectorAll('button')].find(b=>b.getClientRects().length&&b.textContent.trim()==='Guardar borrador').click()");
         await waitNormal("document.body.textContent.includes('Guardado con acuse del servidor')");
+        const liveRows=(await db.query("SELECT id,status,public_data FROM sports_management.publications WHERE match_id=$1 AND type='SCHEDULE' ORDER BY created_at DESC",[match])).rows;
+        assert.equal(liveRows.find(row=>row.id===initialSchedule)?.status,'WITHDRAWN');
+        assert.equal(liveRows.find(row=>row.status==='PUBLISHED')?.public_data.match.venue,null);
+        assert.equal(liveRows.find(row=>row.status==='PUBLISHED')?.public_data.match.status,'En vivo · datos provisionales');
         await waitNormal("Boolean([...document.querySelectorAll('button')].find(b=>b.getClientRects().length&&!b.disabled&&b.textContent.trim()==='Solicitar confirmación'))");
         await clickUntil('Solicitar confirmación',"Boolean(document.querySelector('dialog[open] input[type=checkbox]'))");
         await normalBrowser.evaluate("document.querySelector('dialog[open] input[type=checkbox]').click()");
@@ -626,6 +640,9 @@ export async function runReportAcceptance(f: Fixture) {
       } finally {await normalBrowser.close();}
       const normalResult=await db.query("SELECT home_score,away_score,source FROM sports_management.match_results WHERE match_id=$1",[match]);
       assert.deepEqual(normalResult.rows,[{home_score:1,away_score:0,source:'MATCH_REPORT'}]);
+      const officialRows=(await db.query("SELECT public_data FROM sports_management.publications WHERE match_id=$1 AND type='RESULTS' AND status='PUBLISHED'",[match])).rows;
+      assert.equal(officialRows.length,1,'La confirmación publica exactamente un resultado autorizado');
+      assert.equal(officialRows[0].public_data.match.venue,null,'La cancha sigue oculta tras confirmar');
       assert.equal((await getReportPage(actors.capturista,match)).report.status,'CONFIRMED');
       assert.equal((await db.query('SELECT count(*)::int AS n FROM sports_management.standing_entries e JOIN sports_management.standing_versions v ON v.id=e.standing_version_id WHERE v.group_id=$1 AND v.competition_rule_id=$2 AND e.season_team_id=$3 AND e.points=3',[group,newRule,teams[0]])).rows[0].n,1);
       assert.equal((await db.query("SELECT count(*)::int AS n FROM sports_management.match_results WHERE match_id=$1",[noShowMatch])).rows[0].n,0);

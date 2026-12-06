@@ -1,4 +1,5 @@
 import "server-only";
+import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { getPrisma } from "@/server/db/prisma";
 import type { FootballPublication } from "../components/football-portal";
@@ -25,14 +26,19 @@ export async function listPublicFootballLeagues(): Promise<{ id: string; name: s
 }
 
 export async function readPublicFootball(leagueId?: string): Promise<{ kind: "empty" } | { kind: "published"; data: FootballPublication }> {
-  const rows = await getPrisma().publications.findMany({ where: { type: { in: ["SCHEDULE", "RESULTS"] }, status: "PUBLISHED" }, orderBy: { published_at: "desc" }, take: 400,
+  return readPublicFootballFrom(getPrisma(), leagueId);
+}
+
+/** Inyectar el cliente permite probar que la base aplica el ámbito antes de paginar. */
+export async function readPublicFootballFrom(db: Pick<Prisma.TransactionClient, "publications">, leagueId?: string): Promise<{ kind: "empty" } | { kind: "published"; data: FootballPublication }> {
+  const rows = await db.publications.findMany({ where: { type: { in: ["SCHEDULE", "RESULTS"] }, status: "PUBLISHED", seasons: { sports: { code: "SOCCER" } }, ...(leagueId ? { league_id: leagueId } : {}) }, orderBy: { published_at: "desc" }, take: 400,
     select: { id: true, type: true, league_id: true, season_id: true, match_id: true, source_ref: true, published_at: true, public_data: true, leagues: { select: { name: true } }, seasons: { select: { name: true, sports: { select: { code: true } } } } } });
   const validMatch = (row: typeof rows[number]) => {
     const parsed = (row.type === "RESULTS" ? snapshot : scheduleSnapshot).safeParse(row.public_data);
     return parsed.success && row.match_id === parsed.data.match.id &&
       publicationSourceMatches(row.source_ref, row.public_data, parsed.data) ? parsed.data.match : null;
   };
-  const first = rows.find(row => row.seasons?.sports.code === "SOCCER" && (!leagueId || row.league_id === leagueId) && validMatch(row));
+  const first = rows.find(row => validMatch(row));
   if (!first) return { kind: "empty" };
   const selected = rows.filter(row => row.league_id === first.league_id && row.season_id === first.season_id);
   const unique = new Map<string, { match: z.infer<typeof publicMatch>; result: boolean }>();
@@ -41,7 +47,7 @@ export async function readPublicFootball(leagueId?: string): Promise<{ kind: "em
     if (match && (!unique.has(match.id) || (row.type === "RESULTS" && !unique.get(match.id)?.result)))
       unique.set(match.id, { match, result: row.type === "RESULTS" });
   }
-  const publishedTable = await getPrisma().publications.findFirst({ where: { league_id:first.league_id,season_id:first.season_id,type:"STANDINGS",status:"PUBLISHED",standing_versions:{status:"VALIDATED"} },orderBy:{published_at:"desc"},select:{public_data:true,source_ref:true,standing_version_id:true} });
+  const publishedTable = await db.publications.findFirst({ where: { league_id:first.league_id,season_id:first.season_id,type:"STANDINGS",status:"PUBLISHED",standing_versions:{status:"VALIDATED"} },orderBy:{published_at:"desc"},select:{public_data:true,source_ref:true,standing_version_id:true} });
   const parsedTable = publishedTable ? standingSnapshot.safeParse(publishedTable.public_data) : null;
   const standings = parsedTable?.success && publishedTable?.standing_version_id === parsedTable.data.source.standingVersionId &&
     publicationSourceMatches(publishedTable.source_ref, publishedTable.public_data, parsedTable.data) ? parsedTable.data.standings : [];

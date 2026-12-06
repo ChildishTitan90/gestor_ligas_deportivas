@@ -15,6 +15,10 @@ export class MatchPublicationError extends Error {
   constructor(readonly code: string) { super(code); }
 }
 
+export function venueForOfficialResult(venue: string | null, schedule: { policy?: { venue?: boolean } } | null): string | null {
+  return schedule?.policy?.venue === false ? null : venue;
+}
+
 export async function buildOfficialMatchSnapshotInTransaction(tx: Prisma.TransactionClient, matchId: string): Promise<{ leagueId: string; seasonId: string; snapshot: Snapshot }> {
   if (!z.uuid().safeParse(matchId).success) throw new MatchPublicationError("INVALID_MATCH");
   const match = await tx.matches.findUnique({ where: { id: matchId }, select: {
@@ -64,6 +68,17 @@ export async function buildOfficialMatchSnapshotInTransaction(tx: Prisma.Transac
       events: events.filter(event => event.team && ["GOAL", "OWN_GOAL", "ASSIST", "CAUTION", "SENDING_OFF", "SUBSTITUTION", "INJURY"].includes(event.code)).map(event => ({ id: event.id, minute: event.minute, ...(event.second == null ? {} : { second: event.second }), code: event.code, label: event.label, team: event.team!, ...(event.player ? { player: event.player } : {}) })),
       lineups: { home: roster(teams.home_team_id), away: roster(teams.away_team_id) } };
   }
+  const approvedSchedule = await tx.publications.findFirst({ where: { match_id: matchId, type: "SCHEDULE", status: "PUBLISHED" },
+    orderBy: { published_at: "desc" }, select: { public_data: true } });
+  const schedulePolicy = approvedSchedule?.public_data as { policy?: { venue?: boolean } } | undefined;
+  // Si la programación ya se retiró tras el cierre, una corrección del resultado
+  // conserva la decisión de ocultar la cancha de la última versión oficial.
+  const previousResult = approvedSchedule ? null : await tx.publications.findFirst({
+    where: { match_id: matchId, type: "RESULTS", status: "PUBLISHED" },
+    orderBy: { published_at: "desc" }, select: { public_data: true },
+  });
+  const previousVenue = (previousResult?.public_data as { match?: { venue?: string | null } } | undefined)?.match?.venue;
+  publicMatch.venue = previousVenue === null ? null : venueForOfficialResult(publicMatch.venue, schedulePolicy ?? null);
   if (publicMatch.homeScore == null || publicMatch.awayScore == null) throw new MatchPublicationError("OFFICIAL_SCORE_REQUIRED");
   const corrected = await tx.match_report_corrections.count({ where: { match_report_id: report.id } });
   if (corrected) publicMatch.status = "Resultado corregido por Secretaría; cronología original";

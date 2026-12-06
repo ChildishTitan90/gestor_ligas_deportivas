@@ -54,6 +54,8 @@ jobs:
         run: node --import tsx --test src/features/venues/time.test.ts src/features/venues/home-venue.test.ts src/features/scheduling/stored-proposal.test.ts
       - name: Probar generación de calendario y restricciones (PDGLD-135)
         run: npm run test:scheduling
+      - name: Probar ámbito público y selección de cancha aprobada (PDGLD-81)
+        run: node --conditions=react-server --import tsx --test src/features/public-portal/server/public-read.test.ts
       - name: Probar consulta y recorrido de bitácora (PDGLD-91)
         run: npm run test:audit && npm run test:audit:browser
         env:
@@ -159,6 +161,8 @@ jobs:
         run: npx --no-install prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
       - name: Verificar los objetos e integridad de la base
         run: node scripts/ci/verify-database.mjs
+      - name: Probar INSERT de publicación con rol limitado y RLS (PDGLD-81)
+        run: node tests/integration/publication-preview-acl.test.mjs
       - name: Probar aislamiento de producción sin modificar el entorno local
         run: node scripts/ci/verify-production-security.mjs
       - name: Probar TOTP, cifrado y códigos de respaldo
@@ -177,6 +181,8 @@ jobs:
         run: npm run test:competitions
       - name: Probar generación con PostgreSQL aislado y permisos limitados
         run: npm run test:scheduling:integration
+      - name: Probar programación con rol Preview y RLS en PostgreSQL ${{ matrix.postgres }}
+        run: npm run test:scheduling:preview -- --postgres=${{ matrix.postgres }}
       - name: Probar Preview con rol limitado, RLS, afiliaciones y operaciones por HTTP
         run: npm run test:preview-runtime
       - name: Probar competencias, distribución y mantenimiento con rol Preview y RLS

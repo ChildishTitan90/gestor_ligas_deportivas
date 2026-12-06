@@ -1,10 +1,13 @@
 import { randomBytes } from "node:crypto";
+import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import pg from "pg";
 import { PREVIEW_MARKER, provisionPreviewRuntime } from "./preview/runtime-plan.mjs";
 
 const nonce = randomBytes(8).toString("hex");
+const major = process.argv.find(arg => arg.startsWith('--postgres='))?.split('=')[1] ?? '15';
+assert.ok(['15', '17'].includes(major));
 const name = `pdgld135-preview-${nonce}`;
 const database = `pdgld48_test_${nonce}`;
 const password = randomBytes(24).toString("hex");
@@ -13,7 +16,7 @@ let created = false;
 let client;
 try {
   docker(["run", "-d", "--name", name, "-e", "POSTGRES_HOST_AUTH_METHOD=trust", "-e", `POSTGRES_DB=${database}`,
-    "-p", "127.0.0.1::5432", "postgres:15"]);
+    "-p", "127.0.0.1::5432", `postgres:${major}`]);
   created = true;
   const port = docker(["port", name, "5432/tcp"]).split(":").at(-1);
   const adminUrl = `postgresql://postgres:synthetic@127.0.0.1:${port}/${database}`;
