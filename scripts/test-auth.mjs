@@ -211,7 +211,7 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
 }
 
 try {
-  if (process.env.AUTH_TEST_POSTGRES_PORT && !twoFactor) throw new Error('El puerto alternativo requiere el perfil --two-factor; las demás suites conservan sus destinos habituales.');
+  if (process.env.AUTH_TEST_POSTGRES_PORT && !twoFactor && !process.argv.includes('--authorization')) throw new Error('El puerto alternativo requiere el perfil --two-factor o --authorization; las demás suites conservan sus destinos habituales.');
   if (process.argv.slice(2).length > 1 || process.argv.slice(2).some((arg) => !['--demo', '--affiliation-demo', '--player-demo', '--player-participations', '--authorization', '--benchmark-options', '--affiliations', '--team-enrollments', '--preview', '--preview-competitions', '--preview-catalog', '--preview-recovery', '--two-factor', '--competitions', '--players', '--documents-real', '--club-maintenance', '--match-transitions', '--preview-match-transitions'].includes(arg)))
     throw new Error('Uso: node scripts/test-auth.mjs [--demo | --affiliation-demo | --authorization | --benchmark-options | --affiliations | --team-enrollments | --preview | --preview-competitions | --preview-recovery | --two-factor | --preview-match-transitions | --match-transitions | --competitions | --players | --documents-real | --club-maintenance].');
   if (existsSync(fileURLToPath(new URL(playerDemo?'../.next-player-manual/dev/lock':'../.next-auth-tests/dev/lock', import.meta.url)))) {

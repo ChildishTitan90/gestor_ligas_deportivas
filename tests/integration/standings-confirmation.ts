@@ -60,7 +60,7 @@ export async function verifyStandingConfirmation(f: { db: Client; actors: Record
   assert.deepEqual(await snapshot(),before);
   const fault = createReportWriter(()=>({...adapters, async openIncidentCases(tx,c) {
     await adapters.openIncidentCases(tx,c);
-    assert.equal((await tx.match_reports.findUniqueOrThrow({where:{id:c.reportId}})).status,'CONFIRMED');
+    assert.equal((await tx.match_reports.findUniqueOrThrow({where:{id:c.reportId},select:{status:true}})).status,'CONFIRMED');
     assert.equal(await tx.match_results.count({where:{match_id:c.matchId}}),1);
     assert.equal(await tx.standing_versions.count({where:{group_id:group}}),4);
     throw Error('PDGLD152_CONTROLLED_ROLLBACK');

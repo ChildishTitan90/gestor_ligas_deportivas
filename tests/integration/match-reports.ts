@@ -44,17 +44,17 @@ export async function runReportAcceptance(f: Fixture) {
     await db.query("UPDATE sports_management.season_categories SET eligibility_pending=false,player_policy=$2 WHERE id=$1", [sc,JSON.stringify({...syntheticPlayerPolicy(),registrationDays:[1,2,3,4,5,6,7]})]);
     for (const club of clubs.slice(1)) await db.query("INSERT INTO sports_management.club_affiliation_categories(affiliation_id,season_id,category_id,authorized_by,authorized_at) SELECT id,$2,$3,$4,now() FROM sports_management.club_affiliations WHERE club_id=$1 AND season_id=$2", [club,season,category,actors.comision]);
     const credentialIds=new Map<string,string>();
-    async function createSyntheticRoster(browser = false) {
+    async function createSyntheticRoster(browser = false, final = false) {
       const registrations: string[] = [];
       for (let index = 0; index < 4; index++) {
-        const day = index + (browser ? 5 : 1);
-        const prefix = ["SIAA","SIEA","SIOA","SIOE"][index] + `00010${day}HMNLRRA`;
+        const day = index + (final ? 9 : browser ? 5 : 1);
+        const prefix = ["SIAA","SIEA","SIOA","SIOE"][index] + `0001${String(day).padStart(2,"0")}HMNLRRA`;
         const alphabet="0123456789ABCDEFGHIJKLMNÑOPQRSTUVWXYZ";
         const curp=prefix+(10-[...prefix].reduce((total,char,n)=>total+alphabet.indexOf(char)*(18-n),0)%10)%10;
-        const dob=`2000-01-0${day}`;
-        const name=["Alonso","Brenda","Carlos","Dora"][index] + (browser ? " Navegador" : "");
+        const dob=`2000-01-${String(day).padStart(2,"0")}`;
+        const name=["Alonso","Brenda","Carlos","Dora"][index] + (final ? " Final" : browser ? " Navegador" : "");
         const id = await scalar("INSERT INTO sports_management.people(first_name,paternal_surname,birth_date,curp) VALUES($1,'Sintético',$2,$3) RETURNING id", [name,dob,curp]);
-        const registration = await scalar("INSERT INTO sports_management.player_registrations(person_id,season_id,season_team_id,reference_number,status,jersey_number) VALUES($1,$2,$3,$4,'ACTIVE',$5) RETURNING id", [id,season,teams[index === 1 ? 1 : 0],randomUUID(),index === 0 ? null : index + (browser ? 27 : 7)]);
+        const registration = await scalar("INSERT INTO sports_management.player_registrations(person_id,season_id,season_team_id,reference_number,status,jersey_number) VALUES($1,$2,$3,$4,'ACTIVE',$5) RETURNING id", [id,season,teams[index === 1 ? 1 : 0],randomUUID(),index === 0 ? null : index + (final ? 47 : browser ? 27 : 7)]);
         const raw={curp,firstName:name,paternalSurname:"Sintético",maternalSurname:"",birthDate:dob};
         await db.query("INSERT INTO sports_management.player_curp_checks(operation_key,actor_id,person_id,registration_id,identity_version,fingerprint,status) VALUES($1,$2,$3,$4,1,$5,'PENDING')", [randomUUID(),actors.comision,id,registration,createHash("sha256").update(JSON.stringify([1,raw])).digest("hex")]);
         await db.query("UPDATE sports_management.player_curp_checks SET status='VERIFIED',finished_at=now() WHERE registration_id=$1 AND status='PENDING'",[registration]);
@@ -663,7 +663,11 @@ export async function runReportAcceptance(f: Fixture) {
       assert.ok((await getCaptureMatches(actors.capturista)).some(row=>row.id===match));
       await assert.rejects(getReportPage(actors.arbitro,match));
       assert.ok(await getReportPage(actors.capturista,match),"DATA_ENTRY no utiliza la designación del árbitro");
-      const finalMatch=await scalar("INSERT INTO sports_management.matches(season_id,group_id,matchday_id,number,home_team_id,away_team_id,venue_id,starts_at,ends_at,reserved_until,status_id) SELECT season_id,group_id,matchday_id,'FINAL-EXTRA-147',home_team_id,away_team_id,venue_id,starts_at+interval '4 hours',ends_at+interval '4 hours',reserved_until+interval '4 hours',sports_management.get_match_status_id('CONFIRMED') FROM sports_management.matches WHERE id=$1 RETURNING id",[match]);
+      // El recorrido de Chrome ya reservó 20:00–22:00 para estos equipos y cancha.
+      // La final ocupa el siguiente turno, con disponibilidad explícita.
+      await db.query("INSERT INTO sports_management.venue_availability(venue_id,starts_at,ends_at,type) SELECT venue_id,starts_at+interval '6 hours',ends_at+interval '6 hours','AVAILABLE' FROM sports_management.matches WHERE id=$1",[match]);
+      await db.query("INSERT INTO sports_management.referee_availability(referee_id,starts_at,ends_at,is_available) SELECT $2,starts_at+interval '6 hours',ends_at+interval '6 hours',true FROM sports_management.matches WHERE id=$1",[match,referee]);
+      const finalMatch=await scalar("INSERT INTO sports_management.matches(season_id,group_id,matchday_id,number,home_team_id,away_team_id,venue_id,starts_at,ends_at,reserved_until,status_id) SELECT season_id,group_id,matchday_id,'FINAL-EXTRA-147',home_team_id,away_team_id,venue_id,starts_at+interval '6 hours',ends_at+interval '6 hours',reserved_until+interval '6 hours',sports_management.get_match_status_id('CONFIRMED') FROM sports_management.matches WHERE id=$1 RETURNING id",[match]);
       const finalCommand=(version:number):ReportCommand=>({...command(version),matchId:finalMatch});
       const finalAssignment=await scalar("INSERT INTO sports_management.referee_assignments(match_id,referee_id,created_by) VALUES($1,$2,$3) RETURNING id",[finalMatch,referee,actors.comision]);
       await db.query("UPDATE sports_management.referee_assignments SET status='APPROVED',approved_by=$2,approved_at=now(),approved_identity_version=1 WHERE id=$1",[finalAssignment,actors.comision]);
@@ -677,8 +681,10 @@ export async function runReportAcceptance(f: Fixture) {
       const current=await getReportPage(actors.capturista,finalMatch);
       // La final usa jugadores distintos del partido ya finalizado: así se
       // prueba el reloj de esta cédula sin arrastrar participaciones previas.
-      const finalRegistrations=await createSyntheticRoster(true);
+      const finalRegistrations=await createSyntheticRoster(true,true);
       const tied=JSON.parse(registrations.reduce((value,oldId,index)=>value.replaceAll(oldId,finalRegistrations[index]),JSON.stringify(draft))) as ReportDraft;
+      // Cada inscripción nueva debe confirmar su propia credencial vigente.
+      for(const row of tied.lineups) row.identityCredentialId=credentialIds.get(row.playerId);
       tied.events.forEach(event=>{event.id=randomUUID();});
       tied.events.push({id:randomUUID(),typeCode:'OWN_GOAL',teamId:teams[0],playerId:finalRegistrations[0],outgoingPlayerId:null,periodNumber:1,minute:5,description:'Empate de final sintética'});
       tied.score.away=1;tied.signatures={};
