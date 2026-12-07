@@ -231,7 +231,6 @@ function DeviceCapture({ initial, serverReference }: { initial: LocalReport; ser
       await writes.current;
       const next = await enqueueReport(actorId, matchId, kind, action, current.current.editId);
       current.current = next; durableRevision.current = next.revision; setSavedRevision(next.revision); render(next);
-      setLocalOperation(false);
       if (liveClock && navigator.onLine) queuedLiveClocks.current.add(next.pending.at(-1)!.operation.id);
       if (navigator.onLine) await sync(false);
     } catch (failure) { setError(failure instanceof ReportClientError ? failure.code : "LOCAL_WRITE_FAILED"); }

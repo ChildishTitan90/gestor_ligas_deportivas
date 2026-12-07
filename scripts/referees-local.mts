@@ -67,10 +67,10 @@ try {
     const enrollment=await scalar("INSERT INTO sports_management.season_teams(season_id,team_id,club_id,season_category_id,status) VALUES($1,$2,$3,$4,'REGISTERED') RETURNING id",[season,team,club,sc]);
     await db.query("UPDATE sports_management.season_teams SET group_id=$2 WHERE id=$1",[enrollment,group]);teams.push(enrollment);
   }
-  const day=await scalar("INSERT INTO sports_management.matchdays(season_id,number,start_date,end_date) VALUES($1,1,'2026-12-05','2026-12-05') RETURNING id",[season]);
+  const day=await scalar("INSERT INTO sports_management.matchdays(season_id,number,start_date,end_date) VALUES($1,1,'2027-06-05','2027-06-05') RETURNING id",[season]);
   const venue=await scalar("INSERT INTO sports_management.venues(league_id,code,name,address,match_duration_minutes) VALUES($1,'141','Cancha sintética','Sin domicilio real',120) RETURNING id",[league]);
-  await db.query("INSERT INTO sports_management.venue_availability(venue_id,starts_at,ends_at,type) VALUES($1,'2026-12-05T14:00Z','2026-12-05T22:00Z','AVAILABLE')",[venue]);
-  const match=await scalar("INSERT INTO sports_management.matches(season_id,group_id,matchday_id,number,home_team_id,away_team_id,venue_id,starts_at,ends_at,reserved_until,status_id) VALUES($1,$2,$3,'REAL-141',$4,$5,$6,'2026-12-05T16:00Z','2026-12-05T18:00Z','2026-12-05T18:00Z',sports_management.get_match_status_id('SCHEDULED')) RETURNING id",[season,group,day,teams[0],teams[1],venue]);
+  await db.query("INSERT INTO sports_management.venue_availability(venue_id,starts_at,ends_at,type) VALUES($1,'2027-06-05T14:00Z','2027-06-05T22:00Z','AVAILABLE')",[venue]);
+  const match=await scalar("INSERT INTO sports_management.matches(season_id,group_id,matchday_id,number,home_team_id,away_team_id,venue_id,starts_at,ends_at,reserved_until,status_id) VALUES($1,$2,$3,'REAL-141',$4,$5,$6,'2027-06-05T16:00Z','2027-06-05T18:00Z','2027-06-05T18:00Z',sports_management.get_match_status_id('SCHEDULED')) RETURNING id",[season,group,day,teams[0],teams[1],venue]);
   // Rama negativa: el club Tercero tiene equipo en el grupo sin jugar el partido.
   const conflictPerson=await scalar("INSERT INTO sports_management.people(first_name,paternal_surname) VALUES('Conflicto','Sintético') RETURNING id");
   await db.query("INSERT INTO sports_management.club_officers(affiliation_id,person_id,office,starts_at) SELECT id,$2,'SECRETARY','2026-01-01' FROM sports_management.club_affiliations WHERE club_id=$1 AND season_id=$3",[clubs[3],conflictPerson,season]);
@@ -89,11 +89,10 @@ try {
   const register=command("register",{personId:people.arbitro,clubId:presenting,active:true,expectedVersion:0});
   const referee=await mutateRefereeing(actors.comision,register);
   assert.deepEqual(await mutateRefereeing(actors.comision,register),referee);
-  const availability=await mutateRefereeing(actors.comision,command("availability",{refereeId:referee.id,expectedVersion:referee.version,startsAt:"2026-12-05T14:00:00Z",endsAt:"2026-12-05T22:00:00Z",available:true}));
-  // La bandeja omite los intervalos vencidos respecto del reloj real. Este
-  // escenario histórico edita el intervalo persistido, aunque CI se ejecute después.
-  const interval=await getPrisma().referee_availability.findFirstOrThrow({where:{referee_id:referee.id,starts_at:new Date("2026-12-05T14:00:00Z"),ends_at:new Date("2026-12-05T22:00:00Z")},select:{id:true,starts_at:true}});
-  await mutateRefereeing(actors.comision,command("availability",{refereeId:referee.id,intervalId:interval.id,expectedVersion:availability.version,startsAt:interval.starts_at.toISOString(),endsAt:"2026-12-05T23:00:00Z",available:true}));
+  const availability=await mutateRefereeing(actors.comision,command("availability",{refereeId:referee.id,expectedVersion:referee.version,startsAt:"2027-06-05T14:00:00Z",endsAt:"2027-06-05T22:00:00Z",available:true}));
+  // Buscar el intervalo exacto conserva esta comprobación aunque cambie la bandeja vigente.
+  const interval=await getPrisma().referee_availability.findFirstOrThrow({where:{referee_id:referee.id,starts_at:new Date("2027-06-05T14:00:00Z"),ends_at:new Date("2027-06-05T22:00:00Z")},select:{id:true,starts_at:true}});
+  await mutateRefereeing(actors.comision,command("availability",{refereeId:referee.id,intervalId:interval.id,expectedVersion:availability.version,startsAt:interval.starts_at.toISOString(),endsAt:"2027-06-05T23:00:00Z",available:true}));
   const proposal=await mutateRefereeing(actors.programador,command("propose",{refereeId:referee.id,matchId:match,expectedMatchVersion:1}));
   await assert.rejects(getPrisma().$transaction(tx=>assertOwnRefereeAssignment(tx,actors.arbitro,match)));
   await assert.rejects(mutateRefereeing(actors.lector,command("approve",{assignmentId:proposal.id,expectedVersion:proposal.version,expectedMatchVersion:1})));
@@ -107,7 +106,7 @@ try {
   assert.deepEqual(await mutateRefereeing(actors.comision,winner===0?approve:approve2),approved);
   await getPrisma().$transaction(tx=>assertOwnRefereeAssignment(tx,actors.arbitro,match));
   const current=(await getRefereeWorkspaceForActor(actors.comision,league,season)).data.referees.find(r=>r.id===referee.id)!;
-  await assert.rejects(mutateRefereeing(actors.comision,command("availability",{refereeId:referee.id,expectedVersion:current.version,startsAt:"2026-12-05T16:00:00Z",endsAt:"2026-12-05T18:00:00Z",available:false})));
+  await assert.rejects(mutateRefereeing(actors.comision,command("availability",{refereeId:referee.id,expectedVersion:current.version,startsAt:"2027-06-05T16:00:00Z",endsAt:"2027-06-05T18:00:00Z",available:false})));
   assert.equal((await getRefereeWorkspaceForActor(actors.comision,league,season)).data.referees.find(r=>r.id===referee.id)!.version,current.version);
   const conflicted=await mutateRefereeing(actors.comision,command("register",{personId:conflictPerson,clubId:clubs[3],active:true,expectedVersion:0}));
   const assessment=await getPrisma().$transaction(tx=>assessAssignment(tx,match,conflicted.id));

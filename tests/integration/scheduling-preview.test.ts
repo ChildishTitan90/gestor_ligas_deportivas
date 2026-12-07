@@ -22,6 +22,8 @@ test("Preview con RLS genera y recupera una propuesta con préstamos aprobados",
     const [identity]=await db.$queryRaw<{role:string;rls:boolean}[]>`SELECT current_user::text AS role, row_security_active('sports_management.schedule_proposals') AS rls`;
     assert.equal(identity.role,"gestor_ligas_preview");
     assert.equal(identity.rls,true);
+    const teamReferences=await db.teams.findMany({select:{id:true,reference_number:true},take:1});
+    assert.equal(teamReferences.length,1,"Preview puede leer la referencia mínima usada por la inscripción");
     await assert.rejects(previewPlayoffQualifiersForActor(fixture.outsider,fixture.season,fixture.category), { message: "FORBIDDEN" });
     await assert.rejects(previewPlayoffQualifiersForActor(fixture.actor,fixture.season,fixture.category), { message: "PLAYOFF_RULE_REQUIRED" });
     const input = { seasonId: fixture.season, categoryId: fixture.category, groupId: fixture.group_id,

@@ -9,7 +9,7 @@ import { getRescheduleSlotsInTransaction } from "@/features/matches/server/resch
 import { rescheduleAbsentMatchInTransaction } from "@/features/matches/server/reschedule";
 import { randomUUID } from "node:crypto";
 
-const schema = z.strictObject({ seasonId:z.uuid(), categoryId:z.uuid(), reason:z.string().trim().min(8).max(500), homeChoices:z.record(z.uuid(), z.uuid()).default({}), round:z.enum(["quarterfinals","semifinals","final"]).default("quarterfinals") });
+const schema = z.strictObject({ seasonId:z.uuid(), categoryId:z.uuid(), reason:z.string().trim().min(8).max(500), homeChoices:z.record(z.uuid(), z.uuid()).default({}), round:z.enum(["quarterfinals","semifinals","final","thirdPlace"]).default("quarterfinals") });
 
 /** Creates draft quarterfinals only: a separate authorized action schedules and reserves resources. */
 export async function createPlayoffQuarterfinals(input: unknown) {
@@ -37,9 +37,9 @@ export async function createPlayoffQuarterfinalsForActor(actorId:string,input:un
     if(!schedule.ok) throw Error(schedule.code);
     const season=await tx.seasons.findUniqueOrThrow({where:{id:data.seasonId},select:{status:true,start_date:true,end_date:true,league_id:true}});
     if(season.status==="CLOSED") throw Error("SEASON_CLOSED");
-    const roundDates=schedule.dates[data.round];
+    const roundDates=data.round==="thirdPlace" ? [schedule.dates.final.at(-1)!] : schedule.dates[data.round];
     if(roundDates.some(date=>date<=parsed.data.playoff.regularDeadline || date<season.start_date.toISOString().slice(0,10) || date>season.end_date.toISOString().slice(0,10))) throw Error("INVALID_PLAYOFF_DATES");
-    const firstNumber=data.round==="quarterfinals"?1:data.round==="semifinals"?5:7;
+    const firstNumber=data.round==="quarterfinals"?1:data.round==="semifinals"?5:data.round==="final"?7:8;
     const expectedCount=data.round==="quarterfinals"?4:data.round==="semifinals"?2:1;
     const brackets=await tx.brackets.findMany({where:{stage_id:stage.id,number:{gte:firstNumber,lt:firstNumber+expectedCount}},select:{id:true,number:true,team_a_id:true,team_b_id:true,bracket_matches:{select:{id:true}}},orderBy:{number:"asc"}});
     if(brackets.length!==expectedCount || brackets.some((b,i)=>b.number!==i+firstNumber || !b.team_a_id || !b.team_b_id)) throw Error("PLAYOFF_PREVIOUS_ROUND_INCOMPLETE");
@@ -47,11 +47,12 @@ export async function createPlayoffQuarterfinalsForActor(actorId:string,input:un
     const planned=brackets.flatMap(b=>{
       const a=qualifiers.qualified.find(t=>t.teamId===b.team_a_id),bteam=qualifiers.qualified.find(t=>t.teamId===b.team_b_id);
       if(!a || !bteam) throw Error("PLAYOFF_STANDINGS_CHANGED");
-      let order=playoffHomeOrder(a,bteam,parsed.data.playoff.format[data.round]);
+      const roundFormat=data.round==="thirdPlace"?"SINGLE":parsed.data.playoff.format[data.round];
+      let order=playoffHomeOrder(a,bteam,roundFormat);
       if(!order.ok && order.code==="HOME_TEAM_UNDECIDED") {
         const selected=data.homeChoices[b.id];
         if(selected!==a.teamId && selected!==bteam.teamId) throw Error("HOME_TEAM_UNDECIDED");
-        order=playoffHomeOrder({...a,rank:selected===a.teamId?1:2},{...bteam,rank:selected===bteam.teamId?1:2},parsed.data.playoff.format[data.round]);
+        order=playoffHomeOrder({...a,rank:selected===a.teamId?1:2},{...bteam,rank:selected===bteam.teamId?1:2},roundFormat);
       }
       if(!order.ok) throw Error(order.code);
       return order.matches.map((match,index)=>({bracketId:b.id,number:b.number,leg:index+1,date:roundDates[index],...match}));

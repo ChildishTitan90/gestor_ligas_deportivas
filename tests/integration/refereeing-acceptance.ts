@@ -13,7 +13,7 @@ export async function verifyRefereeingAcceptance(c:Context){
   const cmd=(kind:string,more:Record<string,unknown>)=>({kind,leagueId:league,seasonId:season,operationKey:randomUUID(),reason:"PDGLD-143: comprobación sintética",...more});
   const version=async(id:string)=>Number((await db.query("SELECT version FROM sports_management.referees WHERE id=$1",[id])).rows[0].version);
   const assess=(match:string,ref:string)=>prisma.$transaction(tx=>assessAssignment(tx,match,ref));
-  async function newMatch(start="2026-12-06T16:00Z",end="2026-12-06T18:00Z"){
+  async function newMatch(start="2027-06-06T16:00Z",end="2027-06-06T18:00Z"){
     const teams=[];
     for(const club of clubs.slice(1,3)){
       const team=await scalar("INSERT INTO sports_management.teams(club_id,name,reference_number) VALUES($1,'Equipo sintético',$2) RETURNING id",[club,randomUUID()]);
@@ -21,15 +21,15 @@ export async function verifyRefereeingAcceptance(c:Context){
       await db.query("UPDATE sports_management.season_teams SET group_id=$2 WHERE id=$1",[st,group]);teams.push(st);
     }
     const venue=await scalar("INSERT INTO sports_management.venues(league_id,name,code,address,match_duration_minutes) VALUES($1,'Cancha sintética',$2,'Sin domicilio real',120) RETURNING id",[league,randomUUID()]);
-    await db.query("INSERT INTO sports_management.venue_availability(venue_id,starts_at,ends_at,type) VALUES($1,'2026-12-05','2026-12-11','AVAILABLE')",[venue]);
-    const day=await scalar("INSERT INTO sports_management.matchdays(season_id,number,start_date,end_date) SELECT $1,coalesce(max(number),0)+1,'2026-12-06','2026-12-06' FROM sports_management.matchdays WHERE season_id=$1 RETURNING id",[season]);
+    await db.query("INSERT INTO sports_management.venue_availability(venue_id,starts_at,ends_at,type) VALUES($1,'2027-06-05','2027-06-11','AVAILABLE')",[venue]);
+    const day=await scalar("INSERT INTO sports_management.matchdays(season_id,number,start_date,end_date) SELECT $1,coalesce(max(number),0)+1,'2027-06-06','2027-06-06' FROM sports_management.matchdays WHERE season_id=$1 RETURNING id",[season]);
     return scalar("INSERT INTO sports_management.matches(season_id,group_id,matchday_id,number,home_team_id,away_team_id,venue_id,starts_at,ends_at,reserved_until,status_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$9,sports_management.get_match_status_id('SCHEDULED')) RETURNING id",[season,group,day,`143-${randomUUID()}`,teams[0],teams[1],venue,start,end]);
   }
   async function newRef(active=true,available=true,club=clubs[0]){
     const person=await scalar("INSERT INTO sports_management.people(first_name,paternal_surname) VALUES('Árbitro','Sintético') RETURNING id");
     const ref=await scalar("INSERT INTO sports_management.referees(person_id,is_active) VALUES($1,$2) RETURNING id",[person,active]);
     await db.query("INSERT INTO sports_management.club_season_referees(referee_id,season_id,club_id) VALUES($1,$2,$3)",[ref,season,club]);
-    if(available)await mutateRefereeing(actors.comision,cmd("availability",{refereeId:ref,expectedVersion:await version(ref),startsAt:"2026-12-05T00:00:00Z",endsAt:"2026-12-11T00:00:00Z",available:true}));
+    if(available)await mutateRefereeing(actors.comision,cmd("availability",{refereeId:ref,expectedVersion:await version(ref),startsAt:"2027-06-05T00:00:00Z",endsAt:"2027-06-11T00:00:00Z",available:true}));
     return ref;
   }
   // Un cruce entre grupos solo es válido cuando pertenece a una llave real de liguilla.
@@ -43,7 +43,7 @@ export async function verifyRefereeingAcceptance(c:Context){
     return {club,entry};
   }
   const visitor=await otherGroupClub(),nonPlaying=await otherGroupClub();
-  const knockout=await newMatch('2026-12-10T16:00Z','2026-12-10T18:00Z');
+  const knockout=await newMatch('2027-06-10T16:00Z','2027-06-10T18:00Z');
   await assert.rejects(db.query('UPDATE sports_management.matches SET away_team_id=$2 WHERE id=$1',[knockout,visitor.entry]),/En fase regular ambos teams/);
   const neutral=await newRef(),refA=await newRef(true,true,clubs[3]),refB=await newRef(true,true,nonPlaying.club);
   const stage=await scalar(`INSERT INTO sports_management.competition_stages(season_id,season_category_id,competition_rule_id,name,sort_order,format)
@@ -87,16 +87,16 @@ export async function verifyRefereeingAcceptance(c:Context){
   }finally{await db.query("UPDATE sports_management.groups SET name=$2 WHERE id=$1",[group,groupName]);}
   checks.push('grupo-unico-club-con-tercer-equipo-no-contendiente');
   for(const [id,code]of [[inactive,"INACTIVE"],[uncovered,"UNKNOWN_AVAILABILITY"]])assert.ok((await assess(match,id)).blockers.some(b=>b.code===code));
-  const blocked=await newRef();await mutateRefereeing(actors.comision,cmd("availability",{refereeId:blocked,expectedVersion:await version(blocked),startsAt:"2026-12-06T16:00:00Z",endsAt:"2026-12-06T18:00:00Z",available:false}));assert.ok((await assess(match,blocked)).blockers.some(b=>b.code==="UNAVAILABLE"));
+  const blocked=await newRef();await mutateRefereeing(actors.comision,cmd("availability",{refereeId:blocked,expectedVersion:await version(blocked),startsAt:"2027-06-06T16:00:00Z",endsAt:"2027-06-06T18:00:00Z",available:false}));assert.ok((await assess(match,blocked)).blockers.some(b=>b.code==="UNAVAILABLE"));
   // Añadir disponibilidad más tarde tampoco sobrescribe la excepción.
-  await mutateRefereeing(actors.comision,cmd("availability",{refereeId:blocked,expectedVersion:await version(blocked),startsAt:"2026-12-06T14:00:00Z",endsAt:"2026-12-06T20:00:00Z",available:true}));
+  await mutateRefereeing(actors.comision,cmd("availability",{refereeId:blocked,expectedVersion:await version(blocked),startsAt:"2027-06-06T14:00:00Z",endsAt:"2027-06-06T20:00:00Z",available:true}));
   assert.equal((await assess(match,blocked)).availability,"UNAVAILABLE");
   for(const [start,end] of [["14:00","16:00"],["18:00","20:00"]]){
-    const adjacent=await newMatch(`2026-12-06T${start}Z`,`2026-12-06T${end}Z`);
+    const adjacent=await newMatch(`2027-06-06T${start}Z`,`2027-06-06T${end}Z`);
     assert.equal((await assess(adjacent,blocked)).availability,"COVERED");
   }
   await assert.rejects(mutateRefereeing(actors.programador,cmd("propose",{refereeId:inactive,matchId:match,expectedMatchVersion:1})),e=>e instanceof Error&&"code"in e&&e.code==="INACTIVE");
-  const incomplete=await newMatch("2026-12-07T16:00Z","2026-12-07T18:00Z");await db.query("UPDATE sports_management.matches SET starts_at=NULL,ends_at=NULL,reserved_until=NULL,status_id=sports_management.get_match_status_id('UNSCHEDULED') WHERE id=$1",[incomplete]);assert.ok((await assess(incomplete,ref)).blockers.some(b=>b.code==="INVALID_TIME"));
+  const incomplete=await newMatch("2027-06-07T16:00Z","2027-06-07T18:00Z");await db.query("UPDATE sports_management.matches SET starts_at=NULL,ends_at=NULL,reserved_until=NULL,status_id=sports_management.get_match_status_id('UNSCHEDULED') WHERE id=$1",[incomplete]);assert.ok((await assess(incomplete,ref)).blockers.some(b=>b.code==="INVALID_TIME"));
   checks.push("actividad-disponibilidad-horario-incompleto");
   const assignment=cmd("assign",{refereeId:ref,matchId:match,expectedMatchVersion:1});
   await assert.rejects(mutateRefereeing(actors.programador,assignment));await assert.rejects(mutateRefereeing(actors.lector,assignment));await assert.rejects(mutateRefereeing(actors.ajeno,assignment));
@@ -109,17 +109,17 @@ export async function verifyRefereeingAcceptance(c:Context){
   assert.equal(Number((await db.query("SELECT count(*) FROM sports_management.referee_operations WHERE assignment_id=$1",[receipt.id])).rows[0].count),3);
   checks.push("asignacion-directa-permisos-carrera-idempotencia-recuperacion");
   const simultaneous=await newMatch();assert.ok((await assess(simultaneous,ref)).blockers.some(b=>b.code==="OVERLAP"));
-  const concurrentRef=await newRef(),left=await newMatch("2026-12-08T16:00Z","2026-12-08T18:00Z"),right=await newMatch("2026-12-08T17:00Z","2026-12-08T19:00Z");
+  const concurrentRef=await newRef(),left=await newMatch("2027-06-08T16:00Z","2027-06-08T18:00Z"),right=await newMatch("2027-06-08T17:00Z","2027-06-08T19:00Z");
   const collision=await Promise.allSettled([left,right].map(matchId=>mutateRefereeing(actors.comision,cmd("assign",{refereeId:concurrentRef,matchId,expectedMatchVersion:1}))));assert.equal(collision.filter(r=>r.status==="fulfilled").length,1);
   checks.push("traslape-dos-conexiones-distintos-partidos");
-  const candidate=await newRef(),reviewMatch=await newMatch("2026-12-09T16:00Z","2026-12-09T18:00Z");
+  const candidate=await newRef(),reviewMatch=await newMatch("2027-06-09T16:00Z","2027-06-09T18:00Z");
   const proposed=await mutateRefereeing(actors.programador,cmd("propose",{refereeId:candidate,matchId:reviewMatch,expectedMatchVersion:1}));
   await mutateRefereeing(actors.comision,cmd("register",{personId:(await db.query("SELECT person_id FROM sports_management.referees WHERE id=$1",[candidate])).rows[0].person_id,clubId:clubs[0],expectedVersion:await version(candidate),active:false}));
   await assert.rejects(mutateRefereeing(actors.comision,cmd("approve",{assignmentId:proposed.id,expectedVersion:proposed.version,expectedMatchVersion:1})));
   assert.equal((await db.query("SELECT status FROM sports_management.referee_assignments WHERE id=$1",[proposed.id])).rows[0].status,"PROPOSED");checks.push("revalidacion-al-aprobar");
   const lateClub=await scalar("INSERT INTO sports_management.clubs(league_id,name,reference_number) VALUES($1,'Club con ingreso posterior',$2) RETURNING id",[league,randomUUID()]);
   await db.query("INSERT INTO sports_management.club_affiliations(season_id,club_id,league_id,reference_number,uniform_colors,status,requested_by) VALUES($1,$2,$3,$4,'Sintético','APPROVED',$5)",[season,lateClub,league,randomUUID(),actors.comision]);
-  const lateRef=await newRef(true,true,lateClub),lateMatch=await newMatch('2026-12-09T20:00Z','2026-12-09T22:00Z');
+  const lateRef=await newRef(true,true,lateClub),lateMatch=await newMatch('2027-06-09T20:00Z','2027-06-09T22:00Z');
   const lateProposal=await mutateRefereeing(actors.programador,cmd('propose',{refereeId:lateRef,matchId:lateMatch,expectedMatchVersion:1}));
   const lateTeam=await scalar("INSERT INTO sports_management.teams(club_id,name,reference_number) VALUES($1,'Tercero incorporado después',$2) RETURNING id",[lateClub,randomUUID()]);
   const lateEnrollment=await scalar("INSERT INTO sports_management.season_teams(season_id,team_id,club_id,season_category_id,status) VALUES($1,$2,$3,$4,'REGISTERED') RETURNING id",[season,lateTeam,lateClub,sc]);
@@ -127,7 +127,7 @@ export async function verifyRefereeingAcceptance(c:Context){
   await assert.rejects(mutateRefereeing(actors.comision,cmd('approve',{assignmentId:lateProposal.id,expectedVersion:lateProposal.version,expectedMatchVersion:1})),e=>e instanceof Error&&'code'in e&&e.code==='CLUB_IN_GROUP');
   checks.push('club-del-grupo-revalidado-tras-propuesta');
   // Fallo posterior a la propuesta: PostgreSQL debe revertir también el historial interno.
-  const rollbackRef=await newRef(),rollbackMatch=await newMatch("2026-12-10T16:00Z","2026-12-10T18:00Z");
+  const rollbackRef=await newRef(),rollbackMatch=await newMatch("2027-06-10T16:00Z","2027-06-10T18:00Z");
   await db.query("CREATE FUNCTION public.pdgld143_fail_approval() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.status='APPROVED' THEN RAISE EXCEPTION 'SYNTHETIC_INTERMEDIATE_FAILURE'; END IF; RETURN NEW; END $$; CREATE TRIGGER zz_pdgld143_fail BEFORE UPDATE ON sports_management.referee_assignments FOR EACH ROW EXECUTE FUNCTION public.pdgld143_fail_approval()");
   try{await assert.rejects(mutateRefereeing(actors.comision,cmd("assign",{refereeId:rollbackRef,matchId:rollbackMatch,expectedMatchVersion:1})));assert.equal(Number((await db.query("SELECT count(*) FROM sports_management.referee_assignments WHERE match_id=$1",[rollbackMatch])).rows[0].count),0);assert.equal(Number((await db.query("SELECT count(*) FROM sports_management.referee_operations WHERE referee_id=$1 AND action IN ('propose','approve','assign')",[rollbackRef])).rows[0].count),0);}finally{await db.query("DROP TRIGGER zz_pdgld143_fail ON sports_management.referee_assignments; DROP FUNCTION public.pdgld143_fail_approval()");}
   checks.push("rollback-fallo-intermedio-sin-propuesta-parcial");

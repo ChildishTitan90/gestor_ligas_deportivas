@@ -33,7 +33,6 @@
     "**/*.ts",
     "**/*.tsx",
     ".next/types/**/*.ts",
-    ".next/dev/types/**/*.ts",
     "**/*.mts",
     ".next-auth-tests/types/**/*.ts",
     ".next-auth-tests/dev/types/**/*.ts",
@@ -44,6 +43,9 @@
   ],
   "exclude": [
     "node_modules",
-    ".worktrees"
+    ".worktrees",
+    ".next-auth-tests*",
+    ".next-player-manual",
+    ".next-offline-tests"
   ]
 }

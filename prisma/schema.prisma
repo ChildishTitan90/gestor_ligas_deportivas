@@ -1550,17 +1550,25 @@ model publications {
   matchday_id                            String?            @db.Uuid
   status                                 String             @default("DRAFT")
   public_data                            Json
+  source_ref                             Json?
+  previous_publication_id                String?            @db.Uuid
   created_by                             String             @db.Uuid
   reviewed_by                            String?            @db.Uuid
   published_by                           String?            @db.Uuid
   published_at                           DateTime?          @db.Timestamptz(6)
+  withdrawn_by                           String?            @db.Uuid
+  withdrawn_at                           DateTime?          @db.Timestamptz(6)
+  withdrawal_reason                      String?
   created_at                             DateTime           @default(now()) @db.Timestamptz(6)
   users_publications_created_byTousers   users              @relation("publications_created_byTousers", fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
   leagues                                leagues            @relation(fields: [league_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   matches                                matches?           @relation(fields: [match_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  previous_publication                   publications?      @relation("publication_versions", fields: [previous_publication_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  next_publications                      publications[]     @relation("publication_versions")
   matchdays                              matchdays?         @relation(fields: [matchday_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   news                                   news?              @relation(fields: [news_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   users_publications_published_byTousers users?             @relation("publications_published_byTousers", fields: [published_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users_publications_withdrawn_byTousers users?             @relation("publications_withdrawn_byTousers", fields: [withdrawn_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
   users_publications_reviewed_byTousers  users?             @relation("publications_reviewed_byTousers", fields: [reviewed_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
   sanctions                              sanctions?         @relation(fields: [sanction_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   seasons                                seasons?           @relation(fields: [season_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -1569,9 +1577,11 @@ model publications {
   @@index([created_by], map: "fk_publications_created_by_fkey")
   @@index([league_id], map: "fk_publications_league_id_fkey")
   @@index([match_id], map: "fk_publications_match_id_fkey")
+  @@index([previous_publication_id], map: "fk_publications_previous_publication_id_fkey")
   @@index([matchday_id], map: "fk_publications_matchday_id_fkey")
   @@index([news_id], map: "fk_publications_news_id_fkey")
   @@index([published_by], map: "fk_publications_published_by_fkey")
+  @@index([withdrawn_by], map: "fk_publications_withdrawn_by_fkey")
   @@index([reviewed_by], map: "fk_publications_reviewed_by_fkey")
   @@index([sanction_id], map: "fk_publications_sanction_id_fkey")
   @@index([season_id], map: "fk_publications_season_id_fkey")
@@ -2229,6 +2239,7 @@ model users {
   promotion_relegation_proposals                                           promotion_relegation_proposals[]
   publications_publications_created_byTousers                              publications[]                   @relation("publications_created_byTousers")
   publications_publications_published_byTousers                            publications[]                   @relation("publications_published_byTousers")
+  publications_publications_withdrawn_byTousers                            publications[]                   @relation("publications_withdrawn_byTousers")
   publications_publications_reviewed_byTousers                             publications[]                   @relation("publications_reviewed_byTousers")
   referee_assignments_referee_assignments_approved_byTousers               referee_assignments[]            @relation("referee_assignments_approved_byTousers")
   referee_assignments_referee_assignments_created_byTousers                referee_assignments[]            @relation("referee_assignments_created_byTousers")

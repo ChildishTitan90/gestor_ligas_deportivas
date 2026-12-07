@@ -4,7 +4,7 @@ import { z } from "zod";
 import { getPrisma } from "@/server/db/prisma";
 import { requireOperationalUser } from "@/server/auth/session";
 import { assertPermission, lockAuthorization } from "@/server/auth/authorization";
-import { advancePlayoffResultInTransaction } from "./playoff-advance";
+import { advancePlayoffResultInTransaction, placeSemifinalLoserInTransaction } from "./playoff-advance";
 
 const commandSchema = z.strictObject({ seasonId:z.uuid(), bracketId:z.uuid(), operationId:z.uuid(), firstScore:z.number().int().min(0).max(100), secondScore:z.number().int().min(0).max(100), reason:z.string().trim().min(8).max(500) }).refine(value=>value.firstScore!==value.secondScore);
 
@@ -29,7 +29,7 @@ export async function confirmPlayoffPenaltiesForActor(actorId:string,input:unkno
       if(prior.action!=="PLAYOFF_PENALTIES_CONFIRMED" || prior.user_id!==actorId || prior.entity_id!==command.bracketId || data?.hash!==hash || !data.winnerId) throw Error("OPERATION_KEY_REUSED");
       return {winnerId:data.winnerId,replayed:true};
     }
-    const bracket=await tx.brackets.findUniqueOrThrow({where:{id:command.bracketId},select:{team_a_id:true,team_b_id:true,winner_id:true,next_bracket_id:true,next_slot:true,bracket_matches:{orderBy:{leg_number:"desc"},select:{match_id:true},take:1}}});
+    const bracket=await tx.brackets.findUniqueOrThrow({where:{id:command.bracketId},select:{stage_id:true,number:true,team_a_id:true,team_b_id:true,winner_id:true,next_bracket_id:true,next_slot:true,bracket_matches:{orderBy:{leg_number:"desc"},select:{match_id:true},take:1}}});
     if(!bracket.team_a_id || !bracket.team_b_id || bracket.winner_id || !bracket.bracket_matches[0]?.match_id) throw Error("PENALTIES_NOT_AVAILABLE");
     const status=await advancePlayoffResultInTransaction(tx,bracket.bracket_matches[0].match_id);
     if(status.code!=="PENALTIES_REQUIRED") throw Error("PENALTIES_NOT_REQUIRED");
@@ -44,6 +44,7 @@ export async function confirmPlayoffPenaltiesForActor(actorId:string,input:unkno
       if(current && current!==winnerId) throw Error("PLAYOFF_NEXT_SLOT_CONFLICT");
       if(!current) await tx.brackets.update({where:{id:bracket.next_bracket_id},data:bracket.next_slot===1?{team_a_id:winnerId}:{team_b_id:winnerId}});
     }
+    if(bracket.number===5 || bracket.number===6) await placeSemifinalLoserInTransaction(tx,bracket.stage_id,bracket.number,winnerId===bracket.team_a_id?bracket.team_b_id:bracket.team_a_id);
     return {winnerId,replayed:false};
   },{isolationLevel:"Serializable",timeout:30000});
 }

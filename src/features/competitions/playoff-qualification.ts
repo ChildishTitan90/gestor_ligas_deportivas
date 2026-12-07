@@ -7,18 +7,26 @@ export const playoffFormatSchema = z.strictObject({
   final: z.enum(["SINGLE", "HOME_AND_AWAY"]),
 });
 export type PlayoffFormat = z.infer<typeof playoffFormatSchema>;
-/** One shared tiebreaker for quarterfinals and semifinals; the final uses penalties. */
+/** El criterio se fija al configurar el torneo; PENALTIES conserva reglamentos antiguos. */
 export const playoffRulesSchema = z.strictObject({
   format: playoffFormatSchema,
-  preliminaryTiebreaker: z.enum(["STANDING_POSITION", "PENALTIES"]),
+  preliminaryTiebreaker: z.enum(["STANDING_POSITION", "PENALTIES", "EXTRA_TIME_PENALTIES", "DIRECT_PENALTIES"]),
   venuePolicy: z.discriminatedUnion("mode", [
     z.strictObject({ mode: z.literal("HOME") }),
     z.strictObject({ mode: z.literal("NEUTRAL"), venueIds: z.array(z.uuid()).min(1).max(50).refine(ids => new Set(ids).size === ids.length) }),
   ]).optional(),
 });
 
-export function tiedPlayoffResolution(round: "QUARTERFINAL" | "SEMIFINAL" | "FINAL", criterion: "STANDING_POSITION" | "PENALTIES", firstPosition: number | null, secondPosition: number | null) {
-  if (round === "FINAL" || criterion === "PENALTIES") return { kind: "PENALTIES" as const };
+export type PlayoffTiebreaker = z.infer<typeof playoffRulesSchema>["preliminaryTiebreaker"];
+export function playoffTieMode(round: "QUARTERFINAL" | "SEMIFINAL" | "FINAL", criterion: PlayoffTiebreaker, modern = false) {
+  if (criterion === "DIRECT_PENALTIES" || criterion === "PENALTIES") return "DIRECT_PENALTIES" as const;
+  if (round === "FINAL") return modern ? "EXTRA_TIME_PENALTIES" as const : "DIRECT_PENALTIES" as const;
+  return criterion === "STANDING_POSITION" ? "STANDING_POSITION" as const : "EXTRA_TIME_PENALTIES" as const;
+}
+export function tiedPlayoffResolution(round: "QUARTERFINAL" | "SEMIFINAL" | "FINAL", criterion: PlayoffTiebreaker, firstPosition: number | null, secondPosition: number | null, modern = false, extraTimeCompleted = false) {
+  const mode = playoffTieMode(round, criterion, modern);
+  if (mode === "EXTRA_TIME_PENALTIES" && !extraTimeCompleted) return { kind: "EXTRA_TIME_REQUIRED" as const };
+  if (mode !== "STANDING_POSITION") return { kind: "PENALTIES" as const };
   if (firstPosition === null || secondPosition === null || !Number.isSafeInteger(firstPosition) || !Number.isSafeInteger(secondPosition) || firstPosition < 1 || secondPosition < 1)
     return { kind: "POSITION_UNRESOLVED" as const };
   if (firstPosition === secondPosition) return { kind: "PENALTIES" as const };
@@ -107,9 +115,9 @@ export function playoffHomeOrder(first: { teamId: string; rank: number }, second
   return { ok: true as const, matches: format === "SINGLE" ? [{ home: better, away: other }] : [{ home: other, away: better }, { home: better, away: other }] };
 }
 
-export type PlayoffOfficialLeg = { home: string; away: string; homeScore: number | null; awayScore: number | null; matchStatus: string; resultSource: string | null; reportStatus: string | null; reportConfirmed: boolean; offendingTeamId?: string | null };
+export type PlayoffOfficialLeg = { home: string; away: string; homeScore: number | null; awayScore: number | null; matchStatus: string; resultSource: string | null; reportStatus: string | null; reportConfirmed: boolean; offendingTeamId?: string | null; extraTimeCompleted?: boolean };
 /** Never infer penalties, administrative decisions, or a winner from an unfinished leg. */
-export function resolvePlayoffWinner(first: {teamId:string;rank:number}, second: {teamId:string;rank:number}, round: "QUARTERFINAL" | "SEMIFINAL" | "FINAL", format: "SINGLE" | "HOME_AND_AWAY", criterion: "STANDING_POSITION" | "PENALTIES", legs: PlayoffOfficialLeg[]) {
+export function resolvePlayoffWinner(first: {teamId:string;rank:number}, second: {teamId:string;rank:number}, round: "QUARTERFINAL" | "SEMIFINAL" | "FINAL", format: "SINGLE" | "HOME_AND_AWAY", criterion: PlayoffTiebreaker, legs: PlayoffOfficialLeg[], modern = false) {
   const required=format === "SINGLE" ? 1 : 2;
   if(legs.length!==required) return {ok:false as const,code:"LEGS_INCOMPLETE" as const};
   if(first.teamId===second.teamId || legs.some(leg => ![first.teamId,second.teamId].includes(leg.home) || ![first.teamId,second.teamId].includes(leg.away) || leg.home===leg.away) || (required===2 && legs[0].home===legs[1].home)) return {ok:false as const,code:"INVALID_LEGS" as const};
@@ -117,8 +125,8 @@ export function resolvePlayoffWinner(first: {teamId:string;rank:number}, second:
   let a=0,b=0;
   for(const leg of legs) { a+=leg.home===first.teamId ? leg.homeScore! : leg.awayScore!; b+=leg.home===second.teamId ? leg.homeScore! : leg.awayScore!; }
   if(a!==b) return {ok:true as const,winnerId:a>b?first.teamId:second.teamId};
-  const resolved=tiedPlayoffResolution(round,criterion,first.rank,second.rank);
-  if(resolved.kind!=="ADVANCES") return {ok:false as const,code:resolved.kind === "PENALTIES" ? "PENALTIES_REQUIRED" as const : "POSITION_UNRESOLVED" as const};
+  const resolved=tiedPlayoffResolution(round,criterion,first.rank,second.rank,modern,legs.at(-1)?.extraTimeCompleted === true);
+  if(resolved.kind!=="ADVANCES") return {ok:false as const,code:resolved.kind === "PENALTIES" ? "PENALTIES_REQUIRED" as const : resolved.kind === "EXTRA_TIME_REQUIRED" ? "EXTRA_TIME_REQUIRED" as const : "POSITION_UNRESOLVED" as const};
   return {ok:true as const,winnerId:resolved.side==="FIRST"?first.teamId:second.teamId};
 }
 

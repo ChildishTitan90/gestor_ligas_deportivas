@@ -32,6 +32,7 @@ import { getPrisma } from "@/server/db/prisma";
 import { mfaEligible } from "@/server/auth/two-factor";
 import { canReadOwnRefereeAvailability } from "@/features/referees/server/own-availability";
 import { canReadCharges } from "@/features/billing/server/queries";
+import { canAccessMatchPublications } from "@/features/public-portal/server/match-publications";
 import { canReadPaymentInbox,paymentInbox } from "@/features/billing/server/submission-queries";
 const canAccessMatchEligibility = async () => canUseReportWorkspace((await requireOperationalUser()).id);
 
@@ -115,6 +116,7 @@ export async function getManagementNavigation(): Promise<ManagementNavigationGro
   if (await allowed(canGenerateSchedule)) competitions.items.push({ href: "/competitions/scheduling", label: "Generar calendario", icon: "overview" });
   if (scheduling) competitions.items.push({ href: "/scheduling/proposals", label: "Propuestas de programación", icon: "overview" });
   if (standings) competitions.items.push({ href: "/standings", label: "Clasificación", icon: "overview" });
+  if (await canAccessMatchPublications(actor.id)) competitions.items.push({ href: "/portal/publications", label: "Publicar programación y resultados", icon: "review" });
   if (competitions.items.length) groups.push(competitions);
   const administration: ManagementNavigationGroup = { label: "Administración", items: [] };
   if (accountMaintenance || accounts) administration.items.push({ href: "/accounts", label: "Administrar cuentas", icon: "accounts" });

@@ -83,6 +83,7 @@ export type ReportMatchPresentation = {
   matchday: string;
   venue: string;
   startsAt: string;
+  extraTimeRequired?: boolean;
   home: ReportTeam;
   away: ReportTeam;
 };

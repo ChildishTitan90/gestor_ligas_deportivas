@@ -26,7 +26,7 @@ export async function previewPlayoffQualifiersForActor(actorId: string, seasonId
 export async function previewPlayoffQualifiersInTransaction(tx: Prisma.TransactionClient, actorId: string, seasonId: string, categoryId: string) {
     await lockAuthorization(tx);
     await assertPermission(tx, actorId, { module: "competitions", action: "READ", context: { seasonId } });
-    const category = await tx.season_categories.findFirst({ where: { id: categoryId, season_id: seasonId }, include: { competition_rules: { include: { competition_rule_parameters: true } }, groups: { orderBy: { name: "asc" } } } });
+    const category = await tx.season_categories.findFirst({ where: { id: categoryId, season_id: seasonId }, select: { competition_rules: { select: { id: true, status: true, competition_rule_parameters: { select: { parameter_key: true, parameter_value: true, requires_validation: true, validated_by: true } } } }, groups: { orderBy: { name: "asc" }, select: { id: true } } } });
     if (!category) throw Error("INVALID_CONTEXT");
     const rule = category.competition_rules;
     const parameter = rule.competition_rule_parameters.find(p => p.parameter_key === "calendar");

@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { Prisma } from "@prisma/client";
 import { createHash, randomInt, randomUUID } from "node:crypto";
 import { getPrisma } from "@/server/db/prisma";
 import { requireOperationalUser } from "@/server/auth/session";
@@ -26,17 +27,22 @@ export async function readConfirmedPlayoffBracketForActor(actorId: string, seaso
     const entries = all.filter(entry=>entry.number<=4);
     if (entries.length !== 4 || entries.some((entry, i) => entry.number !== i + 1 || !entry.team_a_id || !entry.team_b_id)) throw Error("INVALID_SAVED_BRACKET");
     const ids = [...new Set(all.flatMap(entry => [entry.team_a_id, entry.team_b_id]).filter((id):id is string=>id!==null))];
-    const teams = await tx.season_teams.findMany({ where: { season_id: seasonId, id: { in: ids } }, select: { id: true, teams: { select: { name: true } } } });
-    const names = new Map(teams.map(team => [team.id, team.teams.name]));
+    const teams = ids.length ? await tx.$queryRaw<{ id: string; name: string }[]>`
+      SELECT st.id, t.name FROM sports_management.season_teams st
+      JOIN sports_management.teams t ON t.id=st.team_id
+      WHERE st.season_id=${seasonId}::uuid AND st.id IN (${Prisma.join(ids.map(id => Prisma.sql`${id}::uuid`))})` : [];
+    const names = new Map(teams.map(team => [team.id, team.name]));
     if (ids.some(id => !names.has(id))) throw Error("PLAYOFF_NAMES_UNAVAILABLE");
     const penaltyCandidates=all.filter(entry=>entry.team_a_id && entry.team_b_id && !entry.winner_id && entry.bracket_matches.length>0).map(entry=>({bracketId:entry.id,number:entry.number,teams:[names.get(entry.team_a_id!)!,names.get(entry.team_b_id!)!]}));
-    const laterRounds=all.filter(entry=>entry.number>=5 && entry.number<=7).map(entry=>({ bracketId:entry.id,number:entry.number,teamIds:[entry.team_a_id,entry.team_b_id],teams:[entry.team_a_id?names.get(entry.team_a_id)!:"Por definir",entry.team_b_id?names.get(entry.team_b_id)!:"Por definir"],created:entry.bracket_matches.length>0 }));
+    const laterRounds=all.filter(entry=>entry.number>=5 && entry.number<=8).map(entry=>({ bracketId:entry.id,number:entry.number,teamIds:[entry.team_a_id,entry.team_b_id],teams:[entry.team_a_id?names.get(entry.team_a_id)!:"Por definir",entry.team_b_id?names.get(entry.team_b_id)!:"Por definir"],created:entry.bracket_matches.length>0 }));
     const final=all.find(entry=>entry.number===7);
     const champion=final?.winner_id;
     if (champion && (!final?.team_a_id || !final.team_b_id || ![final.team_a_id,final.team_b_id].includes(champion))) throw Error("INVALID_SAVED_BRACKET");
     const runnerUp=champion ? (final!.team_a_id===champion ? final!.team_b_id : final!.team_a_id) : null;
     if((champion && !names.has(champion)) || (runnerUp && !names.has(runnerUp))) throw Error("PLAYOFF_NAMES_UNAVAILABLE");
-    return { confirmed: true as const, champion: champion ? names.get(champion)! : null, runnerUp: runnerUp ? names.get(runnerUp)! : null, created: entries.every(entry => entry.bracket_matches.length > 0), penaltyCandidates, laterRounds, rounds: entries.map(entry => ({ bracketId: entry.id, number: entry.number, teamIds: [entry.team_a_id!,entry.team_b_id!], teams: [names.get(entry.team_a_id!)!, names.get(entry.team_b_id!)!] })) };
+    const third=all.find(entry=>entry.number===8);
+    if (third?.winner_id && (!third.team_a_id || !third.team_b_id || ![third.team_a_id,third.team_b_id].includes(third.winner_id))) throw Error("INVALID_SAVED_BRACKET");
+    return { confirmed: true as const, champion: champion ? names.get(champion)! : null, runnerUp: runnerUp ? names.get(runnerUp)! : null, thirdPlace: third?.winner_id ? names.get(third.winner_id) ?? null : null, created: entries.every(entry => entry.bracket_matches.length > 0), penaltyCandidates, laterRounds, rounds: entries.map(entry => ({ bracketId: entry.id, number: entry.number, teamIds: [entry.team_a_id!,entry.team_b_id!], teams: [names.get(entry.team_a_id!)!, names.get(entry.team_b_id!)!] })) };
   }, { isolationLevel: "RepeatableRead" });
 }
 
@@ -120,8 +126,9 @@ export async function confirmPlayoffBracketForActor(actorId: string, input: unkn
       throw Error("PLAYOFF_ALREADY_CONFIRMED");
     }
     await tx.$executeRaw`SELECT set_config('app.user_id',${actorId},true),set_config('app.reason',${command.reason},true)`;
-    const stage = await tx.competition_stages.create({ data: { season_id: command.seasonId, season_category_id: command.categoryId, competition_rule_id: category.competition_rule_id, name: "Liguilla", sort_order: Math.max(0, ...previous.map(s => s.sort_order)) + 1, format: { kind: "PLAYOFF_8", operationId: command.operationId, requestHash, fingerprint: command.fingerprint, standingVersions: qualifiers.standingVersions, groupOrder: command.groupOrder, confirmedBy: actorId, qualifiers: qualifiers.qualified } }, select: { id: true } });
+    const stage = await tx.competition_stages.create({ data: { season_id: command.seasonId, season_category_id: command.categoryId, competition_rule_id: category.competition_rule_id, name: "Liguilla", sort_order: Math.max(0, ...previous.map(s => s.sort_order)) + 1, format: { kind: "PLAYOFF_8", thirdPlace: true, operationId: command.operationId, requestHash, fingerprint: command.fingerprint, standingVersions: qualifiers.standingVersions, groupOrder: command.groupOrder, confirmedBy: actorId, qualifiers: qualifiers.qualified } }, select: { id: true } });
     const final = await tx.brackets.create({ data: { stage_id: stage.id, season_id: command.seasonId, number: 7 }, select: { id: true } });
+    await tx.brackets.create({ data: { stage_id: stage.id, season_id: command.seasonId, number: 8 } });
     const semis = [];
     for (let i = 0; i < 2; i++) semis.push(await tx.brackets.create({ data: { stage_id: stage.id, season_id: command.seasonId, number: 5 + i, next_bracket_id: final.id, next_slot: i + 1 }, select: { id: true } }));
     for (const match of proposal.rounds.quarterfinals) await tx.brackets.create({ data: { stage_id: stage.id, season_id: command.seasonId, number: match.number, team_a_id: match.teams[0], team_b_id: match.teams[1], next_bracket_id: semis[match.winnerTo - 1].id, next_slot: (match.number - 1) % 2 + 1 } });

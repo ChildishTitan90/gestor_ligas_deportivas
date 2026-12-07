@@ -58,7 +58,11 @@ async function loadScheduleContext(tx:Prisma.TransactionClient,input:{seasonId:s
   const parameter=rule.competition_rule_parameters.find(p=>p.parameter_key==="calendar");
   const config=calendarSchema.safeParse(parameter?.parameter_value);
   if(rule.status!=="APPROVED" || !parameter || parameter.requires_validation || !parameter.validated_by || !config.success) throw new SchedulingError("APPROVED_SCHEDULING_POLICY_REQUIRED");
-  const teams=await tx.season_teams.findMany({where:{group_id:group.id,status:{in:["REGISTERED","ACTIVE"]}},include:{teams:{include:{clubs:true}},club_affiliations:true}});
+  const teams=await tx.season_teams.findMany({where:{group_id:group.id,status:{in:["REGISTERED","ACTIVE"]}},select:{
+    id:true,club_id:true,season_category_id:true,
+    teams:{select:{name:true,status:true,clubs:{select:{status:true}}}},
+    club_affiliations:{select:{id:true,status:true}},
+  }});
   if(teams.some(t=>t.teams.status!=="ACTIVE" || t.teams.clubs.status!=="ACTIVE" || t.club_affiliations.status!=="APPROVED" || t.season_category_id!==category.id)) throw new SchedulingError("TEAM_NOT_AUTHORIZED");
   for(const team of teams) {
     const authorization=await tx.club_affiliation_categories.findFirst({where:{affiliation_id:team.club_affiliations.id,

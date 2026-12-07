@@ -33,6 +33,9 @@ export async function applyConfirmationEffects(tx: Prisma.TransactionClient, con
   }
   await effects.openIncidentCases(tx, context);
   const match = await tx.matches.findUniqueOrThrow({ where: { id: context.matchId }, select: { stage_id: true } });
-  if (match.stage_id) await advancePlayoffResultInTransaction(tx, context.matchId);
+  if (match.stage_id) {
+    const advancement = await advancePlayoffResultInTransaction(tx, context.matchId);
+    if (advancement.code === "EXTRA_TIME_REQUIRED") throw new ReportError("PLAYOFF_EXTRA_TIME_REQUIRED", 409);
+  }
   return { formatVersion: 1, operationId: context.operationId, matchId: context.matchId, reportId: context.reportId, reportVersion: report.version, matchVersion, status: "CONFIRMED" };
 }

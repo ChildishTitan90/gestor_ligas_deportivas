@@ -15,7 +15,7 @@ test("Entrada pública de fútbol y panel con permisos vigentes por contexto", {
   const target = new URL(process.env.DATABASE_URL ?? "");
   assert.ok(["postgres:", "postgresql:"].includes(target.protocol));
   assert.ok(["localhost", "127.0.0.1", "[::1]"].includes(target.hostname));
-  assert.ok(["5432", "5433"].includes(target.port || "5432"));
+  assert.ok(["5432", "5433"].includes(target.port || "5432") || (["55415", "55417"].includes(process.env.AUTH_TEST_POSTGRES_PORT ?? "") && target.port === process.env.AUTH_TEST_POSTGRES_PORT));
   assert.match(target.pathname, /^\/pdgld48_test_[a-f0-9]{16}$/);
   assert.equal(target.search, "");
   assert.equal(target.hash, "");
@@ -88,8 +88,8 @@ test("Entrada pública de fútbol y panel con permisos vigentes por contexto", {
       const portal = await anonymous.request("/futbol");
       assert.equal(portal.status, 200);
       const content = await portal.text();
-      for (const text of ["Partidos programados", "Resultados", "Tabla de posiciones", "Todavía no hay partidos publicados.",
-        "Todavía no hay resultados publicados.", "Todavía no hay una tabla de posiciones publicada."])
+      for (const text of ["Portal público de fútbol", "Partidos, resultados y posiciones oficiales", "Todavía no hay información publicada",
+        "La programación, los resultados y la tabla aparecerán cuando la liga los publique."])
         assert.ok(content.includes(text), "Falta una sección pública o su estado vacío.");
       assert.ok(!content.includes("Básquetbol") && !content.includes("Voleibol") && !/<video\b/.test(content));
       const login = await anonymous.request("/login");

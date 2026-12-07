@@ -21,7 +21,9 @@ export async function assertPlayoffsComplete(tx: Prisma.TransactionClient, seaso
     if (!configured && !stages.length) continue;
     if (stages.length !== 1) throw new CompetitionError("UNRESOLVED_PLAYOFF", 409);
     const brackets = stages[0].brackets;
-    if (brackets.length !== 7 || brackets.some(b => b.number < 1 || b.number > 7 || !b.team_a_id || !b.team_b_id || !b.winner_id || ![b.team_a_id,b.team_b_id].includes(b.winner_id)))
+    const format = stages[0].format;
+    const required = format && typeof format === "object" && !Array.isArray(format) && format.thirdPlace === true ? 8 : 7;
+    if (brackets.length !== required || new Set(brackets.map(b=>b.number)).size !== required || brackets.some(b => b.number < 1 || b.number > required || !b.team_a_id || !b.team_b_id || !b.winner_id || ![b.team_a_id,b.team_b_id].includes(b.winner_id)))
       throw new CompetitionError("UNRESOLVED_PLAYOFF", 409);
   }
 }

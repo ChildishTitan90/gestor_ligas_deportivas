@@ -61,7 +61,7 @@ export async function confirmNoShowInTransaction(tx:Prisma.TransactionClient,act
     report:{...(stored.presentation.report as object),status:"CONFIRMED",version:report.version+1,confirmedAt:confirmedAt.toISOString(),score},
     match:{...(stored.presentation.match as object),version:match.version+1,status:{code:"FINISHED",label:"Finalizado",captureAllowed:false}}} : undefined;
   await tx.match_reports.update({where:{id:report.id},data:{status:"CONFIRMED",confirmed_at:confirmedAt,version:{increment:1},
-    draft_data:{...stored,...(presentation?{presentation}:{})} as Prisma.InputJsonValue}});
+    draft_data:{...stored,...(presentation?{presentation}:{})} as Prisma.InputJsonValue},select:{id:true}});
   await calculateConfirmedNoShowStandingsInTransaction(tx,actorId,report.id);
   await advancePlayoffResultInTransaction(tx,match.id);
   await effects.openIncidentCases(tx,{actorId,matchId:match.id,reportId:report.id,operationId:input.operationId,

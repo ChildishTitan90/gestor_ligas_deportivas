@@ -13,6 +13,7 @@ import { rescheduleSchema } from "../schemas";
 import { MatchTransitionError } from "../transition-rules";
 import { assertPlayoffDate } from "./playoff-date";
 import { playoffVenueAllowed } from "./playoff-venue";
+import { syncPublishedScheduleInTransaction } from "@/features/public-portal/server/schedule-publications";
 
 const policySchema=z.object({complexOnlyFinalRounds:z.number().int().nonnegative().optional(),
   scheduling:z.object({venueStages:z.array(z.object({fromRound:z.number().int().positive(),toRound:z.number().int().positive(),venueIds:z.array(z.uuid()).min(1)}))}).optional()}).passthrough();
@@ -120,7 +121,7 @@ export async function rescheduleAbsentMatchInTransaction(tx:Prisma.TransactionCl
     user_id:actorId,reason:input.reason,expected_version:input.expectedVersion}});
   if (absent && report) {
     const emptyDraft={lineups:[],captains:{},events:[],score:{home:null,away:null},remarks:"",incidents:"",signatures:{}};
-    await tx.match_reports.update({where:{id:report.id},data:{version:{increment:1},remarks:"",draft_data:{formatVersion:1,draft:emptyDraft}}});
+    await tx.match_reports.update({where:{id:report.id},data:{version:{increment:1},remarks:"",draft_data:{formatVersion:1,draft:emptyDraft}},select:{id:true}});
   }
   let pdfVersion:number|null=null;
   if(seasons[0].proposal_id) {
@@ -129,5 +130,6 @@ export async function rescheduleAbsentMatchInTransaction(tx:Prisma.TransactionCl
       pdfVersion=await captureUpdatedSchedule(tx,seasons[0].proposal_id,actorId,input.reason);
   }
   await chargeScheduledMatchesInTransaction(tx, match.season_id, undefined, match.id);
+  await syncPublishedScheduleInTransaction(tx, match.id, actorId);
   return {operationId:input.operationId,matchId:match.id,appliedVersion:input.expectedVersion+1,replayed:false,pdfVersion};
 }
