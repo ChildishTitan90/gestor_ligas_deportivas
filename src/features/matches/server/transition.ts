@@ -1,10 +1,12 @@
 import "server-only";
+import { chargeScheduledMatchesInTransaction } from "@/features/billing/server/automation-service";
 import { Prisma } from "@prisma/client";
 import { assertPermission, AuthorizationError, getPermissionGrants, lockAuthorization } from "@/server/auth/authorization";
 import { transitionSchema } from "../schemas";
 import { assertReplay, assertTransition, MatchTransitionError, receiptDto, type TransitionReceipt } from "../transition-rules";
 import { captureUpdatedSchedule } from "@/features/scheduling/server/updated-schedule-pdf";
 import { storedProposalSchema } from "@/features/scheduling/stored-proposal";
+import { syncPublishedScheduleInTransaction } from "@/features/public-portal/server/schedule-publications";
 
 /** Interno: actorId procede de la sesión; el llamador proporciona una transacción. */
 export async function transitionMatchInTransaction(tx: Prisma.TransactionClient, actorId: string, raw: unknown) {
@@ -99,7 +101,7 @@ export async function transitionMatchInTransaction(tx: Prisma.TransactionClient,
     set_config('app.reason', ${input.reason}, true), set_config('app.correlation_id', ${input.operationId}, true)`;
   // El trigger existente audita y reserva cancha/equipos. Si falla, todo revierte.
   await tx.matches.update({ where: { id: match.id }, data: { status_id: allowed[0].to_id, version: { increment: 1 },
-    ...(input.toStatus === "UNSCHEDULED" ? {venue_id:null,starts_at:null,ends_at:null,reserved_until:null} : {}) } });
+    ...(input.toStatus === "UNSCHEDULED" ? {venue_id:null,starts_at:null,ends_at:null,reserved_until:null} : {}) }, select: { id: true } });
   if (input.toStatus === "UNSCHEDULED" && seasons[0].proposal_id) {
     const proposal=await tx.schedule_proposals.findUnique({where:{id:seasons[0].proposal_id},select:{status:true,parameters:true}});
     if(proposal?.status==="APPROVED" && storedProposalSchema.safeParse(proposal.parameters).success)
@@ -112,6 +114,8 @@ export async function transitionMatchInTransaction(tx: Prisma.TransactionClient,
       ${allowed[0].to_id}::uuid, ${actorId}::uuid, ${input.reason}, ${input.expectedVersion})
     RETURNING created_at
   `;
+  if (input.toStatus === "SCHEDULED") await chargeScheduledMatchesInTransaction(tx, match.season_id, undefined, match.id);
+  if (["UNSCHEDULED", "CANCELED"].includes(input.toStatus)) await syncPublishedScheduleInTransaction(tx, match.id, actorId);
   return receiptDto({ id: input.operationId, matchId: match.id, actorId, fromStatus: status.code,
     toStatus: input.toStatus, expectedVersion: input.expectedVersion, reason: input.reason, createdAt: history[0].created_at }, false);
 }

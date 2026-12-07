@@ -1,0 +1,135 @@
+⚠ `experimental.turbopackPluginRuntimeStrategy = 'workerThreads'` is disabled on Node.js 24.22.0.
+A Node.js worker-thread teardown bug can abort the process when a native addon, such as fsevents, has a live Node-API threadsafe function as a worker exits.
+See https://github.com/nodejs/node/issues/65100.
+Falling back to 'childProcesses'. To override at your own risk, use 'forceWorkerThreads'.
+Generating route types...
+✓ Types generated successfully
+
+> gestor_ligas_deportivas@0.1.0 typecheck
+> tsc --noEmit --incremental false
+
+
+> gestor_ligas_deportivas@0.1.0 lint
+> eslint
+
+Loaded Prisma config from prisma.config.ts.
+
+Prisma schema loaded from prisma/schema.prisma.
+The schema at prisma/schema.prisma is valid 🚀
+
+> gestor_ligas_deportivas@0.1.0 ci:guard-migrations
+> node scripts/ci/guard-migrations.mjs
+
+Las migraciones existentes se conservaron intactas.
+
+> gestor_ligas_deportivas@0.1.0 test:ci
+> node --test scripts/ci/billing-ci.test.mjs scripts/ci/ci136-port-plan.test.mjs scripts/ci/chrome-page-discovery.test.mjs scripts/ci/player-identity-isolated-profile.test.mjs scripts/ci/account-diagnostics.test.mjs scripts/ci/migration-helpers.test.mjs scripts/ci/production-plans.test.mjs scripts/ci/preview-fixture-target.test.mjs scripts/ci/delegate-position-fixture-target.test.mjs scripts/ci/delegate-preview-privileges.test.mjs scripts/ci/delegate-isolated-runtime.test.mjs scripts/preview/connection.test.mjs
+
+✔ worker location survives without serializing messages or full stack (2.521458ms)
+✔ assertion values are opt-in and never serialize strings or objects (0.220167ms)
+✔ startup log classifier handles split chunks and stores only fixed categories (2.854792ms)
+✔ artifact persists after cleanup of the app and only masked screenshots are requested (16.828166ms)
+✔ startup probe plan never starts services and rejects destination overrides (14.370334ms)
+✔ module diagnosis retains only exact identifiers from copied code and dependency filenames (19.723709ms)
+✔ external resolution classification keeps fixed categories and no raw context (0.341375ms)
+✔ private probe capture preserves original bytes and diagnostics without following symlinks (38.735208ms)
+✔ independent probe plan is explicit, rejects extra options and creates no resources (1.727083ms)
+✔ independent copy preserves package and lock bytes, has no dependency link or extra root (133.012167ms)
+✔ independent install rejects script changes, isolates environment and detects lockfile mutation (28.109375ms)
+✔ PDGLD-176 ejecuta el runner real en PG15/17 y pertenece al check requerido (2.736584ms)
+✔ El shell del check real rechaza fallo, cancelación y omisión de tesorería (68.864583ms)
+✔ CDP: about:blank propio se selecciona sin esperar el origen de la aplicación (2.564708ms)
+✔ CDP: ignora workers y páginas ya navegadas; exige el bootstrap propio (0.410666ms)
+✔ CDP: HTTP/lista aún no listos y errores transitorios solo reintentan descubrimiento (0.352125ms)
+✔ CDP: plazos de lectura y pausa respetan el límite total original de cinco segundos (1.42275ms)
+✔ CDP: publicación tardía y cinco lecturas vencidas usan solo el arranque restante (0.743083ms)
+✔ CDP: presupuesto agotado no lee y los plazos inválidos se rechazan (10.030209ms)
+✔ CDP: el diagnóstico de ausencia distingue páginas y nunca publica URLs, títulos o errores originales (1.465042ms)
+✔ CDP: no elige arbitrariamente entre dos páginas bootstrap (0.215833ms)
+✔ CDP: endpoint de página exige el mismo proceso/puerto y el id exacto, sin credenciales ni parámetros (1.640458ms)
+✔ CDP: mantiene las restricciones del endpoint browser y rechaza cancelación antes de leer (1.402917ms)
+✔ CDP: una cancelación durante lectura no se convierte en reintento (0.214583ms)
+✔ adaptación solo en memoria: 55433 exclusivo; validadores normales conservados (24.103459ms)
+✔ rechaza identidad, destino, red, montajes y límites ajenos antes de adaptar (2.388ms)
+✔ CI136 exige perfil único, recuperación exacta y propietario privado (2.0215ms)
+✔ seed, clubes y limpieza requieren identidad antes de cada fase; fallo detiene secuencia (1.458ms)
+✔ diagnóstico de suites descarta secretos y conserva únicamente contadores (0.869542ms)
+✔ matriz CI136 libera 55433 antes de cada versión y no inicia 17 tras fallos o limpieza fallida (2.351625ms)
+✔ modo plan del supervisor CI136 funciona sin Docker y no crea su raíz (214.177ms)
+✔ comandos aislados exigen exit cero y esperan al hijo cancelado antes de limpiar (136.423666ms)
+✔ solo reconoce recursos ausentes con el nombre exacto, sin ocultar errores del daemon (1.674667ms)
+✔ el plan fija 15→17, loopback y tmpfs sin montar rutas del proyecto (1.37575ms)
+✔ CLI requiere autorización explícita y run-id válido, sin opciones ambiguas (1.169625ms)
+✔ PDGLD-107 se selecciona explícitamente y su copia excluye configuración sensible (0.262916ms)
+✔ navegador y Preview son perfiles separados, nunca ejecutados por defecto (0.235375ms)
+✔ CDP solo acepta el endpoint local de un navegador propio (5.865458ms)
+✔ la copia elimina solo sus archivos, conserva dependencias y rechaza symlinks de origen (37.013792ms)
+✔ rechaza cambios de puerto, IP, red, identidad y montajes antes de SQL (2.877042ms)
+✔ el hijo no hereda .env loaders, PG*, conexiones ni opciones/contexto Docker (0.313542ms)
+✔ matriz secuencial limpia 15 antes de crear 17 y nunca registra contraseñas (1.780417ms)
+✔ fallo de suite, readiness o registro limpia recursos y no inicia 17 (0.877875ms)
+✔ creación con respuesta perdida se recupera por nombre exacto y token propio (0.175084ms)
+✔ una cancelación espera al worker y después limpia, sin continuar la matriz (0.349166ms)
+✔ fallo de limpieza queda registrado y detiene la matriz (0.449375ms)
+✔ etiquetas ajenas nunca autorizan eliminación ni ejecución de SQL (0.50825ms)
+✔ la recuperación valida el registro completo antes de acceder a Docker (1.443833ms)
+✔ plan ejecutable sin Docker disponible no crea archivos ni conecta servicios (725.693417ms)
+✔ Node resuelve una dependencia transitiva desde la copia sin copiar dependencias ni entorno (13.007208ms)
+✔ browser y Preview usan dependencias propias por PG y Turbopack, con plazo para instalación (1.436ms)
+✔ copias browser y Preview conservan lockfile y configuración sin raíz adicional ni dependencias externas (13.882917ms)
+✔ reloj de autorización de pruebas conserva parámetros y solo sustituye el reloj SQL (0.593584ms)
+✔ las regresiones rechazan destinos ajenos antes de consultar o cargar guards (67.8885ms)
+✔ rutas temporales portables conservan validación estricta y no aceptan raíces ajenas (0.211625ms)
+✔ provisión de cuentas es explícita, aislada y sin efectos en modo plan (2.110834ms)
+✔ la copia de verificación incluye suites junto al cliente propio y excluye .env (9.488125ms)
+✔ temporadas selecciona la suite completa de forma explícita y conserva aislamiento (0.899833ms)
+✔ mantenimiento Preview separa conexiones propietaria/limitada y fija la misma base desechable (0.714416ms)
+✔ Preview Prisma exige identidad limitada y no acepta la conexión propietaria (0.279625ms)
+✔ mantenimiento reutiliza instalación independiente y restringe la suite IPC (0.160417ms)
+✔ PDGLD-106: rechaza destinos no desechables antes de conectar (129.447083ms)
+✔ PDGLD-77: mandatos solo de lectura/alta y origen de cargos inmutable; sin pagos (2.520458ms)
+✔ PDGLD-107: Preview puede insertar cargo y vigencia, sin editar ni eliminar asignaciones (0.250833ms)
+✔ PDGLD-118: altas y mantenimiento usan columnas explícitas, sin permisos adicionales de asignaciones (0.214ms)
+✔ PDGLD-118: correo pendiente tiene ACL mínimas; recuperación usa ACL por columna sin borrar ni reescribir el hash (0.178541ms)
+✔ PDGLD-32 y PDGLD-23 conservan juntos recuperación y préstamos de cancha (0.506709ms)
+✔ PDGLD-32: limpieza solo de cuotas, sin borrar recuperaciones ni cambiar sus hashes (0.180667ms)
+✔ exige TLS con CA y validación estricta en el pooler de sesión (1.384917ms)
+✔ rechaza Docker, pooler transaccional, otra base y otro proyecto (0.651791ms)
+✔ descarta parámetros que podrían sustituir el servidor o la configuración TLS (0.258375ms)
+✔ acepta conexión directa solo del proyecto indicado (0.271625ms)
+✔ tolera LF y CRLF del baseline registrado desde Windows (110.425584ms)
+✔ rechaza archivos aplicados modificados o ausentes (2.109042ms)
+✔ rechaza historial vacío o una migración fallida (0.345167ms)
+✔ un rollback no equivale a un baseline aplicado (0.206209ms)
+✔ rechaza introducir una migración anterior a una ya aplicada en producción (0.351875ms)
+✔ rechaza un historial aplicado en un orden diferente al de reconstrucción (0.31575ms)
+✔ detiene cambios que requieren plan de seguridad antes de migrar (0.503041ms)
+✔ omite URL y contraseña al reportar errores (0.321208ms)
+✔ PDGLD-117: perfiles explícitos, dependencias propias y exclusión de perfiles incompatibles (90.529ms)
+✔ PDGLD-117: destino validado rechaza base local, host externo y otra versión antes de conectar (17.363625ms)
+✔ Preview acepta el transporte local del cliente, también con puerto publicado o IPv6 (29.7715ms)
+✔ Preview rechaza hosts externos, sockets, otro puerto/base/rol antes de escribir fixtures (13.447834ms)
+✔ Preview aislado requiere explícitamente el puerto fijo ya inspeccionado (6.02375ms)
+✔ las seis migraciones privadas tienen un plan exacto y rechazan SQL alterado (22.382792ms)
+✔ PDGLD-38 autoriza solo la tabla temporal de la migración exacta y rechaza alteraciones (0.995875ms)
+✔ PDGLD-64 acepta solo el original revisado, incluso con CRLF (2.5265ms)
+✔ PDGLD-64 rechaza checksum alterado pendiente y ya aplicado (0.624833ms)
+✔ PDGLD-64 admite el pendiente con PDGLD-57 aplicado y el reintento actualizado (0.563125ms)
+✔ autoriza únicamente la migración PDGLD-57 exacta con su protección posterior (0.98925ms)
+✔ el checksum revisado tolera finales de línea de Windows sin alterar el SQL (1.601584ms)
+✔ rechaza cambios al SQL autorizado, incluso si conservan el mismo nombre (0.318084ms)
+✔ exige la migración de seguridad y su checksum (0.928708ms)
+✔ no autoriza otra tabla ni desactivar RLS en migraciones futuras (2.277709ms)
+✔ conserva el orden y permite reintentar cuando todas están aplicadas (0.538708ms)
+✔ PDGLD-97 exige el SQL exacto, con LF/CRLF, y valida checksum incluso ya aplicado (3.238875ms)
+✔ Preview fija proyecto de pruebas, propietario, puerto de sesión y TLS estricto (3.11925ms)
+✔ Preview rechaza producción, runtime, otro host/puerto/usuario/base y CA inválida (2.02525ms)
+✔ ninguna escritura remota sin verbo y confirmación explícita del proyecto de pruebas (0.307125ms)
+ℹ tests 100
+ℹ suites 0
+ℹ pass 100
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1007.732375

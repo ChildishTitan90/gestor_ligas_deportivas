@@ -63,7 +63,7 @@ export function ReportDeviceWorkspace({ actorId, initialData, restored, onlineRe
   return <section className="mx-auto max-w-3xl space-y-4 rounded-2xl border border-border bg-surface p-5">
     <h1 className="text-2xl font-semibold text-primary">Prepara el partido antes de capturar</h1>
     <p className="text-sm leading-6">El borrador se guardará desde la primera edición, incluidas las firmas. La autorización local dura siete días. Al cerrar sesión explícitamente se eliminarán las copias locales, con advertencia si hay pendientes. Una sesión vencida permite retomar tras identificarte con la misma cuenta.</p>
-    <p className="text-sm leading-6 text-muted">Usa un dispositivo personal con bloqueo de pantalla. La copia contiene nombres, elegibilidad y captura del partido. El almacenamiento del navegador puede eliminarse por falta de espacio.</p>
+    <p className="text-sm leading-6 text-muted">Usa un dispositivo personal con bloqueo de pantalla. La copia contiene nombres, credenciales con fotografía aprobada, elegibilidad y captura del partido. El almacenamiento del navegador puede eliminarse por falta de espacio.</p>
     {problem && <p role="alert" className="text-sm text-danger">{problem}</p>}
     <div className="flex flex-wrap gap-2"><button className={primaryButton} type="button" disabled={(!consent && !problem) || starting} onClick={() => void begin()}>{starting ? "Preparando partido y recursos…" : consent || problem ? "Aceptar y preparar" : "Consultando copia local…"}</button>
       {initialData && problem && <button className={secondaryButton} type="button" disabled={starting} onClick={() => setOnlineOnly(true)}>Capturar con conexión</button>}
@@ -231,7 +231,6 @@ function DeviceCapture({ initial, serverReference }: { initial: LocalReport; ser
       await writes.current;
       const next = await enqueueReport(actorId, matchId, kind, action, current.current.editId);
       current.current = next; durableRevision.current = next.revision; setSavedRevision(next.revision); render(next);
-      setLocalOperation(false);
       if (liveClock && navigator.onLine) queuedLiveClocks.current.add(next.pending.at(-1)!.operation.id);
       if (navigator.onLine) await sync(false);
     } catch (failure) { setError(failure instanceof ReportClientError ? failure.code : "LOCAL_WRITE_FAILED"); }

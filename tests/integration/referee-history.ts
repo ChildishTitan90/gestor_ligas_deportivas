@@ -21,7 +21,7 @@ export async function verifyRefereeHistory(c:{db:pg.Client;actors:Record<string,
   const admin=(await db.query("INSERT INTO sports_management.users(person_id,username,email,password_hash,is_active,must_change_password) SELECT $1,$2,$3,password_hash,true,false FROM sports_management.users WHERE id=$4 RETURNING id",[adminPerson,`history_${randomUUID()}`,`${randomUUID()}@example.test`,c.actors.comision])).rows[0].id;
   await db.query("INSERT INTO sports_management.user_roles(user_id,role_id) SELECT $1,id FROM sports_management.roles WHERE code='SUPERADMIN'",[admin]);
   const command=(kind:string,more:Record<string,unknown>)=>({kind,leagueId:c.league,seasonId:c.season,operationKey:randomUUID(),reason:"Historia arbitral sintética",...more});
-  const closed=await c.newMatch("2026-12-07T10:00Z","2026-12-07T12:00Z"),open=await c.newMatch("2026-12-07T14:00Z","2026-12-07T16:00Z");
+  const closed=await c.newMatch("2027-06-07T10:00Z","2027-06-07T12:00Z"),open=await c.newMatch("2027-06-07T14:00Z","2027-06-07T16:00Z");
   const historical=await mutateRefereeing(c.actors.comision,command("assign",{matchId:closed,refereeId:ref,expectedMatchVersion:1}));
   const current=await mutateRefereeing(c.actors.comision,command("assign",{matchId:open,refereeId:ref,expectedMatchVersion:1}));
   await db.query("INSERT INTO sports_management.match_results(match_id,home_score,away_score,source,validated_by,reason) VALUES($1,2,1,'ADMINISTRATIVE',$2,'Resultado sintético anterior al cierre')",[closed,c.actors.comision]);
@@ -42,7 +42,7 @@ export async function verifyRefereeHistory(c:{db:pg.Client;actors:Record<string,
   assert.equal((await db.query("SELECT sports_management.referee_assignment_effective($1) AS effective",[current.id])).rows[0].effective,false);
   const workspace=await getRefereeWorkspaceForActor(c.actors.comision,c.league,c.season);
   assert.equal(workspace.data.history.find(h=>h.id===historical.id)?.identity.source,"MATCH_CLOSURE_V1");
-  const legacy=await c.newMatch("2026-12-07T18:00Z","2026-12-07T20:00Z");
+  const legacy=await c.newMatch("2027-06-07T18:00Z","2027-06-07T20:00Z");
   await mutateRefereeing(c.actors.comision,command("assign",{matchId:legacy,refereeId:ref,expectedMatchVersion:1}));
   await db.query("ALTER TABLE sports_management.matches DISABLE TRIGGER capture_match_referee_identity");
   try{await db.query("UPDATE sports_management.matches SET status_id=sports_management.get_match_status_id('FINISHED') WHERE id=$1",[legacy]);}finally{await db.query("ALTER TABLE sports_management.matches ENABLE TRIGGER capture_match_referee_identity");}

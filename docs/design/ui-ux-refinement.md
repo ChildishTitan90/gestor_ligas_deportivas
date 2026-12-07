@@ -1,5 +1,25 @@
 # Refinamiento de UI y UX
 
+## Reglas de calendario y claridad semanal · 28/11/2026
+
+Con ui-guardrails, web-design-guidelines y las referencias locales de composición se preservaron shell, tokens, temas y controles. Los objetos anidados de reglas se apilan; solo valores simples del primer nivel comparten columnas. Se evita comprimir repetidamente el ancho de las canchas. La sección semanal distingue configuración guardada y deuda generada, con explicación de la acción y las fechas habilitadas. El formato de fecha civil compartido elimina las diferencias de rangos entre servidor y navegador. Prueba de hidratación y capturas de componentes con CSS real en 390/1440 px, ambos temas; recorrido de cargos con sesión/PostgreSQL 15 real. [Evidencia y alcance](../validation/PDGLD-77.md).
+
+## Corrección de foco del acuse de afiliación — 26/11/2026
+
+El CI del PR #69 (`88d7405`) falló al exigir foco en «Correcciones recibidas».
+El formulario programaba el enfoque con `requestAnimationFrame` después de
+actualizar el estado; ese callback podía ejecutarse antes del montaje del acuse
+o demorarse con los cuadros del navegador. El enfoque ahora se realiza desde
+un efecto asociado al acuse confirmado, después de montar su encabezado.
+
+La prueba del recorrido reproduce cuadros retrasados tanto al recuperar el
+reenvío como al confirmar un alta. Falló con el código anterior en la misma
+aserción del CI y pasó con la corrección, conservando las comprobaciones de
+firmas, envío único, mismo cuerpo/versión y acuse confirmado. Se usan Chrome
+y transporte sintético; no es una nueva aceptación con datos reales.
+También pasaron las 31 pruebas de revisión/reenvío de afiliación. La nueva
+ejecución de CI queda pendiente de subir el commit.
+
 Auditoría del 23 de noviembre de 2026. Las primeras pruebas se ejecutaron sobre `7303aa8`, que era `origin/develop` al iniciar. `develop` avanzó a `9766e12` con el PR #56. Tras la autorización de Víctor, la rama local `refactor/ui-ux-navegacion-y-flujos` avanzó a ese commit. En la revisión también se pidió compactar el módulo de arbitraje. Su entrega se registra al final del documento.
 
 El boceto aportó la idea de mostrar dónde está la persona, qué falta, qué se confirmó y quién actúa después. Cada recorrido utiliza las etapas, documentos y acciones que admite su contrato.
@@ -246,3 +266,134 @@ La portada, el portal de fútbol y el inicio de sesión conservan su diseño ori
 La recuperación muestra los pasos de solicitud, nueva contraseña y actualización confirmada. El acuse de solicitud conserva el mensaje neutral. Un enlace inválido vuelve al paso de solicitar otro y la última etapa requiere el acuse de actualización. El cambio obligatorio indica que después corresponde volver a iniciar sesión. La confirmación de correo distingue la acción explícita del resultado, que puede ser confirmado, inválido o incierto. Ambos recorridos aceptan un enlace nuevo en la misma pestaña y conservan el formulario al usar «Saltar al contenido».
 
 Pasaron las pruebas de recuperación y confirmación de correo, mensajes de acceso y temas, incluida la suite de recuperación con PostgreSQL temporal, rol limitado, RLS y transporte simulado. En Chrome con NextAuth se comprobó el recorrido de espectadores, el inicio de sesión y el cambio obligatorio con inicio posterior usando la contraseña nueva. Las respuestas simuladas permitieron comprobar el acuse neutral, el enlace inválido, el enlace nuevo en la misma pestaña, el foco del resultado y el acuse final de recuperación y correo. Se revisó el ancho a 320 px y se guardaron capturas en claro y oscuro a 390 y 1440 px.
+## Cargos de tesorería
+
+PDGLD-174 usa el shell de gestión y sus permisos de Cobranza. El listado conserva los filtros al volver del detalle. El alta muestra captura, revisión y resultado de demostración. La consulta de una respuesta incierta conserva los datos de la operación mientras se mantenga abierta la captura. [Diseño](treasury-charges.md) · [Contrato y validación](../validation/PDGLD-77.md)
+
+## PDGLD-176 · validación del recorrido de cargos
+
+Se conserva la composición aprobada de tesorería y sus controles compartidos. La revisión con ui-guardrails, web-design-guidelines, frontend-design e Impeccable detectó un error sin asociación al campo en el diálogo de corrección/generación. Se añadió `aria-invalid` y `aria-describedby` con mensaje identificado y borde de error; se conserva foco, captura, contrato y servicio existentes. No cambian tokens, layout ni componentes compartidos.
+
+La evidencia automatizada usa Chrome con NextAuth y PostgreSQL desechable, backend limitado y RLS. Las capturas y resultados están en `docs/validation/pdgld176/`; los cortes de transporte son deliberados, con backend/base reales. La aceptación humana sigue pendiente. El cargador de contexto de Impeccable no estuvo disponible; se leyeron las decisiones existentes y sus referencias locales, sin inventar PRODUCT.md/DESIGN.md.
+### Cargos automáticos · PDGLD-77 · 28/11/2026
+
+Entrada desde Cargos a una configuración por temporada y evento, conservando shell, encabezado, tokens, SelectField y FormDialog. El texto distingue afiliación aprobada, inscripción y equipo/jornada programada de la modalidad semanal manual. Sin tarifas o plazos preseleccionados. Se revisan destinatarios colectivos, importe, vencimiento y jornadas antes de autorizar; el acuse confirma la configuración real y no un pago. La captura se conserva al cancelar revisión o ante rechazo; respuesta incierta bloquea cambios y reintenta el payload/UUID original. Listado/detalle identifican el origen automático y revisión de Tesorería. Evidencia real de la configuración se agrega al runner de tesorería, en ambos temas y anchos 390/1440; no acredita selección oficial de clasificados ni despliegue remoto.
+
+Las capturas generadas de PDGLD-77 se conservan localmente en `.artifacts/billing/` y como artefactos de CI; no se versionan en docs. Se mantienen los registros de validación y sus resultados JSON.
+
+## PDGLD-33 · Segundo factor (28/11/2026)
+
+Se conservan ManagementShell, ManagementPageHeader, SelectField, FormDialog, ThemeSelector y SignOutButton. La cuenta configura el factor en `/account/security`; el desafío y la recuperación se presentan fuera del shell operativo en `/two-factor`.
+
+La revisión con `ui-guardrails` y `web-design-guidelines` detectó y corrigió: aviso de abandono después de un acuse oficial, pérdida de la clave visible al consultar estado, ausencia de advertencia al consumir respaldo durante un cambio, y error/foco fuera del diálogo de desactivación. Los campos asocian su error con `aria-describedby` y `aria-invalid`. La confirmación destructiva valida los campos antes de abrirse.
+
+El runner real de MFA usa Chrome, NextAuth 4 y PostgreSQL desechable con rol Preview limitado. Recorre alta, confirmación, error y foco, entrega única de códigos, advertencia previa a recuperación, cancelación, autenticador anterior, desactivación, Escape y retorno de foco. Captura 390/1280 px y claro/oscuro con secretos y códigos ocultos antes de guardar imágenes. Los resultados y versiones probadas se registran en [la matriz](../validation/pdgld33-two-factor.md); estas comprobaciones no sustituyen la revisión y aceptación humanas.
+
+### Permisos del expediente · PDGLD-159 · 28/11/2026
+
+Se conserva la demostración local, su entrada desde el catálogo, el encabezado y los tokens. El acceso de servidor ahora exige lectura de disciplina de Comisión o Superadmin, sin heredar administración del catálogo. La pantalla explica privacidad y decisiones pendientes; descargar evidencia y emitir decisiones permanece deshabilitado. «Volver a comprobar permisos» consulta el servidor, distingue carga/error/denegación y retira el ensayo temporal al perder acceso. Un fallo de transporte conserva la captura sintética sin habilitar operaciones oficiales.
+
+Cuatro pruebas de servicio/acción pasaron con autenticación y base simuladas. La prueba de navegador quedó sin validar: falló en el entorno restringido, se interrumpió y no se autorizó el reintento externo con Chrome. Quedan pendientes la inspección visual en ambos temas, móvil/escritorio y teclado; no hay evidencia de aceptación con backend/base reales. Ver el contrato `docs/architecture/PDGLD-159-contrato-expediente.md` para límites y comandos.
+
+### Descarga de anexos disciplinarios · 29/11/2026
+
+Botones por anexo con bloqueo durante descarga, mensaje de pérdida de acceso y confirmación de entrega al navegador. Reutiliza tokens y `primary-action`; no modifica estilos compartidos. La vista restringida entrega solo anexos autorizados, sin propuesta ni historial. TypeScript y pruebas de servidor aprobados; recorrido visual pendiente por instrucción del usuario. Supabase aún no tiene el bucket específico (404).
+
+### Revisión sintética de PDGLD-159 · 29/11/2026
+
+Dos pruebas de Chrome aprobadas para demostración y descargas, estados disponible/vacío/error/denegado, 1440/390 px, claro/oscuro, Tab/Enter y foco. Revisión directa de tres capturas detectó botón de descarga sin espaciado: corregido con clases compartidas. La repetición posterior no fue autorizada; las capturas aprobadas son anteriores al ajuste. Ver `docs/validation/PDGLD-159-vistas.md` para alcance, archivos y pendiente. No acredita servidor ni almacenamiento reales.
+
+### PDGLD-160: modificación justificada · 29/11/2026
+
+La Comisión puede seleccionar modificar cantidad cuando el reglamento del artículo lo permite. El formulario conserva artículo/tipo/sujeto, informa original y límites, exige motivo y muestra acuse e historial. Las excepciones siguen bloqueadas. Se reutilizan controles, tokens y aviso de cambios sin guardar. Pendientes todas las pruebas y revisión visual de este cambio por instrucción expresa del usuario; no presentar las pruebas anteriores como validación de esta funcionalidad.
+
+### Referencias de multa/baja · PDGLD-160
+
+Formulario diferencia registrar resolución/referencia de aplicar una suspensión. Historial y acuse muestran referencia con aviso de que no acredita cargo, pago o baja ejecutada. Sin revisión visual ni pruebas de este cambio por instrucción de Sergio.
+
+### Acceso por perfil PDGLD-160 · 29/11/2026
+
+Nueva bandeja Evidencias autorizadas para Presidencia/Secretaría/Comisión en su liga y delegados en su club, con búsqueda/paginación y estados diferenciados. La vista de anexos no incluye deliberaciones ni resolución. Se conserva entrada completa de expedientes para permisos existentes, sin conceder autoridad resolutiva por navegación. Reutiliza ManagementPageHeader, ActionLink y tokens; retorno a evidencias/panel. Todas las comprobaciones de esta entrega quedan diferidas por instrucción expresa del usuario; no se consideran cubiertas por pruebas anteriores.
+
+
+### Disciplina: consulta y resolución (2026-11-30)
+
+- Consulta de detalle de artículos, incluidos los aprobados, sin habilitar su edición.
+- Indicación y enlace a la aprobación del reglamento en Temporadas; conserva las restricciones de estado y permisos.
+- Ayuda de búsqueda por folio y estados vacíos que distinguen ausencia de anexos de una búsqueda sin coincidencias.
+- Historial con fechas del centro de México y nombres de sanciones en español. Una resolución existente ya no se presenta como propuesta pendiente.
+- Botones de consulta con superficie y texto semánticos; cierre del detalle identificado.
+- No se modificaron datos de demostración ni se verificó almacenamiento remoto. La revisión visual de estos cambios queda pendiente.
+## Pagos manuales · PDGLD-177/178 · 29/11/2026
+
+El detalle del cargo conserva su composición y sitúa los movimientos junto al saldo, antes del historial de modificaciones. Tesorería registra el pago desde ese contexto; un acceso de solo lectura no recibe el expediente privado. Se reutilizan ManagementShell, FormDialog, SelectField, ProcessSteps, Geist y tokens vigentes, sin nuevas paletas o layouts.
+
+Captura, revisión y acuse son etapas reales. El diálogo identifica destinatario, concepto, temporada, periodo, importe del cargo, pagos vigentes y saldo; diferencia la referencia bancaria del folio interno. El saldo previo es estimado con centavos enteros y el oficial requiere acuse. Subir/verificar un comprobante no equivale a registrar el pago. La reversión y el reemplazo explican que conservan el original y que no hacen una devolución bancaria.
+
+La revisión con ui-guardrails, frontend-design, Impeccable y web-design-guidelines conserva el diseño aprobado. Los errores siguen el orden visual y asocian campo, mensaje y foco. Ante incertidumbre se bloquean cambios, se conserva intención/archivo en la página y se consulta antes de reenviar. La captura no es un borrador persistente: se advierte al descartar o salir. La validación de esta etapa no genera capturas ni videos; resultados y límites en [PDGLD-78](../validation/PDGLD-78.md).
+
+### PDGLD-78 · presentación de transferencias y tarjeta demo
+
+Ampliación aprobada por Víctor: el delegado informa una transferencia y Secretaría la revisa/aplica. Se separan los pasos Datos → Comprobante → Revisión del envío del estado Pendiente de Secretaría. La bandeja y el historial identifican contexto, responsable, motivo, archivo y saldo oficial; la aprobación requiere acuse transaccional. Se mantiene el acuse visible hasta cerrar el diálogo antes de mover el elemento a decisiones registradas.
+
+La tarjeta es demostración explícita, con pasos Método → Revisión → Resultado y saldos separados del oficial. Reutiliza las caras y el giro de la guía INE; el foco en número/fecha muestra frente, el CVV muestra reverso, con transición desactivada al reducir movimiento. Solo datos de ejemplo y referencias locales por cuenta, sin PAN/CVV guardados ni enviados. La referencia de transferencia ofrece un ejemplo de captura, conservando su etiqueta y validación.
+
+Validación: Chrome con sesión/backend/Storage de pruebas reales para transferencia; simulación cliente para tarjeta, con comprobación de ausencia de pagos SQL, referencia guardada y giro, ambos temas y 390/1440 px. Sin capturas o videos. No equivale a una integración bancaria ni a aceptación humana.
+
+### Decisión visual del pago compartido
+
+La tarjeta ya no ofrece resultados al azar ni selector de aprobado/rechazado/pendiente. Un pago de ejemplo válido se aprueba y espera acuse del servidor. La proyección compartida muestra Pago total · Simulado en listado y detalle cuando cubre el cargo; Tesorería ve delegado, importe, tarjeta ficticia y folio en Pagos simulados con tarjeta. Se conserva visible el saldo sin simulaciones. El giro por foco y las referencias de tarjetas guardadas continúan; número completo y CVV nunca forman parte del comando HTTP. La demostración no crea un pago bancario y permanece bloqueada fuera de Docker/desarrollo local.
+
+### Presentación del checkout en entorno de pruebas
+
+Se usan títulos y acciones naturales (Pagar con tarjeta, Revisar pago, Pagar, Pago aprobado) y una identificación discreta Modo de pruebas, visible durante el recorrido. La información técnica y el saldo sin operaciones de prueba quedan en una sección desplegable. Se mantiene el aviso de ausencia de cobros reales, sin repetirlo en todos los bloques. El cargo pagado no ofrece Registrar pago; el servidor aplica la misma regla. No se sustituye el diseño compartido ni se oculta que se trata de un entorno de pruebas.
+
+### Cargo pagado y consulta por estado
+
+El listado añade Estado del pago (Todos, Pagados, Con saldo pendiente) con SelectField y conserva el filtro en URL, paginación y regreso desde el detalle. Pagado usa texto, marca de verificación y los tokens positivos existentes; el renglón/tarjeta recibe un fondo suave. Los filtros pasan a una columna en móvil y mantienen claro/oscuro.
+
+Con cualquier pago registrado, incluso parcial o tarjeta confirmada en el entorno de pruebas, desaparece Modificar cargo y se explica el bloqueo. Al saldar el cargo tampoco se ofrecen nuevas transferencias ni pagos; los controles conservan una intención en curso para consultar su resultado. El servidor aplica las reglas bajo bloqueo del cargo.
+
+Los historiales de tarjeta y de transferencias solo aparecen cuando contienen registros. Pagar por un medio no agrega una tarjeta vacía para el otro medio. Se conservan todos los registros existentes, su responsable, motivo y comprobante.
+
+El estado Pagado se concentra junto al saldo. Se retiraron los paneles repetidos Cargo pagado/Estado del cargo y el bloque vacío de movimientos que aparecía tras una tarjeta. Los movimientos contables existentes siguen en Movimientos de pago, con sus correcciones y comprobantes autorizados. Un diálogo abierto o una intención pendiente permanecen montados aunque se actualice el saldo.
+
+La configuración de cuenta receptora incorpora placeholders de banco, beneficiario, CLABE y motivo. Los ejemplos complementan las etiquetas existentes y no rellenan ni publican valores. Se conservaron FormDialog, validación, foco y estilos compartidos; comprobado con sesión local en 390/1440 y claro/oscuro, Escape y retorno del foco, sin guardar cambios.
+
+Motivo de la configuración en Cargos automáticos también ofrece un ejemplo: actualizar arbitraje para jornadas aún no cobradas, o habilitar inscripción según el evento seleccionado. Conserva la etiqueta y validación; el ejemplo no precarga un motivo ni altera tarifas o políticas.
+
+Al confirmar una configuración automática, el formulario se sustituye por el acuse y se vuelve automáticamente a Cargos con liga y temporada seleccionadas. El acuse conserva un enlace Ir a Cargos mientras termina la navegación. No se ofrece reenviar una configuración ya confirmada. Los errores y la respuesta incierta conservan captura e intención; solo el acuse confirmado autoriza la salida.
+
+La entrada a Cargos automáticos separa consulta y edición. Elegir temporada/evento muestra Configuración vigente con estado, importe, plazo, jornadas y revisión guardada. Solo Modificar configuración abre campos con los valores actuales; una regla inexistente ofrece Configurar cargos automáticos. Cancelar edición vuelve al resumen, advierte si se perdería captura y devuelve el foco al botón de edición. Cambiar contexto cierra la edición; la incertidumbre mantiene bloqueado el contexto. No se vacían ni se recrean reglas guardadas.
+
+Motivo del cargo en el alta manual muestra ejemplos específicos de inscripción, arbitraje, cancha y multa según el concepto seleccionado. Sin concepto muestra una orientación general; cambiar el ejemplo no rellena ni reemplaza lo escrito. La multa conserva su bloqueo por integración disciplinaria pendiente y el ejemplo no simula una resolución.
+
+En Informar transferencia, Motivo o aclaración también ofrece un ejemplo según el concepto del cargo. El texto describe la transferencia presentada, sin afirmar que Secretaría ya la aprobó; no precarga valores, importes, referencias ni resoluciones.
+
+Las opciones de pago del delegado comparten el estado del comprobante. Mientras hay captura o resultado incierto, se explica cómo terminar/descartar antes de cambiar a tarjeta. Un envío persistido PENDING muestra Transferencia por revisar y deshabilita la tarjeta hasta la decisión de Secretaría; conserva las consultas de operaciones ya enviadas. Una aprobación parcial o rechazo libera la tarjeta sobre el saldo restante; un cargo saldado conserva su bloqueo. El acuse y su historial no se desmontan al refrescar.
+
+Corrección vigente de Víctor: el responsable de los comprobantes es Tesorería. Se actualizaron captura, revisión, acuse, historial, bloqueo de tarjeta y bandeja a ese responsable. Tesorería accede a Pagos por revisar desde su navegación y a Consultar/Revisar comprobante desde el detalle. Aprobar y registrar pago requiere revisión con motivo y acuse; abrir el archivo no cambia el saldo. Secretaría no recibe navegación ni permisos de cargos o comprobantes; los delegados conservan su consulta contextual. Los registros anteriores conservan su autor histórico.
+
+Revisar transferencia integra el comprobante dentro del mismo FormDialog: PDF embebido o imagen ajustada con zoom. Reutiliza PrivateDocumentMedia del visor privado existente; no abre una segunda ventana ni otro diálogo durante la decisión. La bandeja elimina el enlace Consultar comprobante (nueva pestaña); el historial y las decisiones registradas conservan Ver comprobante en un diálogo de consulta sin acciones financieras. Hay carga, error, acceso denegado y reintento de la vista previa, manteniendo el motivo escrito.
+
+Motivo de la decisión muestra un ejemplo de cotejo bancario al aprobar y de discrepancia al rechazar. Cambiar la decisión no precarga ni borra el motivo. Cerrar el visor o confirmar la revisión elimina la copia Blob de memoria; el acceso se vuelve a autorizar al abrir. Se conservan foco, Escape, desplazamiento interno, temas y controles compartidos.
+
+El rechazo de un comprobante requiere una salida clara: el delegado ve Comprobante rechazado junto a las acciones, el motivo exacto de Tesorería y Enviar otro comprobante. El aviso usa los tokens danger/danger-surface, texto e icono, sin presentar el rechazo como un pago ni reducir la deuda. El historial mantiene el envío original y diferencia Motivo del envío de Motivo del rechazo. El aviso corresponde al último envío rechazado, con saldo pendiente y sin otra revisión en curso; no vuelve a pedir corregir un rechazo histórico después de un envío posterior o de saldar el cargo.
+
+Durante una revisión PENDING quedan bloqueados tanto Informar transferencia como Pagar con tarjeta. La persona puede consultar su envío y el archivo; una intención con respuesta incierta conserva su consulta/reintento sin crear otra. Tras un rechazo se habilita una corrección nueva y se conserva el historial. Verificado con HTTP/NextAuth/PostgreSQL 15/Storage de pruebas reales y Chrome; además se inspeccionó el rechazo local de Monarcas sin decidir ni enviar pagos. Aviso legible en 390/1440, claro/oscuro, sin desbordamiento y con Escape/retorno del foco. Typecheck, lint y humo de pagos aprobados; sin imágenes en el repositorio ni cambios de producción.
+
+### Multas desde resoluciones emitidas · 1 de diciembre de 2026
+
+Se conserva el recorrido de Nuevo cargo y sus pasos, SelectField, revisión y FormDialog. Multa muestra Resolución de multa con opciones autorizadas para temporada/destinatario, importe de solo lectura y modalidad Único. Periodo, vencimiento y motivo siguen siendo captura expresa de Tesorería. Cambiar destinatario, temporada o concepto retira la resolución anterior y evita conservar su importe como otra tarifa. El estado vacío explica requisitos; una propuesta no aparece como resolución cobrada. La revisión y el detalle identifican el origen sin exponer expediente ni documentos privados. La multa PLAYER corresponde al club de su inscripción sancionada por decisión expresa de Víctor; TEAM corresponde al equipo. El cargo disciplinario no se modifica desde Tesorería.
+
+Validación con decisiones del productor disciplinario y persistencia/HTTP/NextAuth/PostgreSQL 15/17 reales, perfil limitado y RLS; Chrome completó selección, revisión, Escape/retorno del foco, confirmación y detalle sin pagos implícitos. Inspección visual de 390/claro y 1440/oscuro; geometría de las cuatro combinaciones sin desbordamiento. Las 31 comprobaciones reportadas de cada versión pasaron y el test de presentación/hidratación pasó por separado con componentes sintéticos. Typecheck y lint afectados aprobados; los 103 controles de CI pasaron en Linux. No se guardan imágenes locales dentro del proyecto ni se modifica producción. Se mantiene aceptación humana pendiente.
+
+### Pagos de temporadas cerradas · PDGLD-179 · 2 de diciembre de 2026
+
+Por precisión de Víctor, una temporada cerrada permite únicamente liquidar un adeudo pendiente. El detalle conserva pagos e historial y explica que no se admiten correcciones ni reversiones. Las capacidades y el bloqueo se resuelven en servidor; un rechazo por cierre refresca las capacidades sin borrar la captura. Se mantienen FormDialog, SelectField y los pasos Captura → Revisión → Acuse. La validación de esta etapa utiliza DOM, CSS, teclado y sesión/backend aislados, sin generar capturas o videos. Resultados y límites en `docs/validation/PDGLD-179.md`.
+
+Después de un acuse, Registrar/Revertir/Reemplazar esperan a que el detalle incorpore el movimiento confirmado. El estado Actualizando los movimientos y el saldo evita abrir otra captura con el saldo anterior; Actualizar detalle permite repetir únicamente la lectura. El acuse conserva su folio y no se confunde con el fin de la actualización de la vista.
+
+### Ámbito de Pagos por revisar · PDGLD-179 · 2 de diciembre de 2026
+
+El enlace de la bandeja utiliza el mismo criterio de aprobación y ámbito que su lectura de servidor. APPROVE contextual sin liga ni club no anuncia la opción ni interrumpe la navegación de Cargos. Si la autorización se retira antes de consultar el contador, se omite la bandeja; no se cambia ManagementShell, controles, temas ni diseño. Se añade cobertura HTTP de ausencia de ámbito y acceso válido con liga, con restauración de fixtures incluso ante fallos. Por indicación de Víctor no se ejecutan pruebas locales ni recorrido visual en esta corrección; la validación queda pendiente del CI. Detalle y evidencia de logs en `docs/validation/PDGLD-179.md`.

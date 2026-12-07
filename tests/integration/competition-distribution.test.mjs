@@ -6,7 +6,10 @@ export async function runPendingDistributionTests({t,db,admin,reader,delegate,cl
   await t.test('distribución: migración conserva inscripciones previas, huellas y auditoría incluso en temporada cerrada',async()=>{
     await db.query('BEGIN');
     try {
-      const previous=(await db.query('SELECT season_id FROM sports_management.season_teams LIMIT 1')).rows[0];
+      const previous=(await db.query(`SELECT st.season_id FROM sports_management.season_teams st
+        JOIN sports_management.seasons s ON s.id=st.season_id
+        WHERE s.status <> 'CLOSED'
+        ORDER BY CASE WHEN s.status='ACTIVE' THEN 0 ELSE 1 END,s.id LIMIT 1`)).rows[0];
       assert.ok(previous);
       await db.query("UPDATE sports_management.seasons SET status='ACTIVE' WHERE id=$1",[previous.season_id]);
       await db.query("UPDATE sports_management.seasons SET status='CLOSED',closed_at=clock_timestamp() WHERE id=$1",[previous.season_id]);

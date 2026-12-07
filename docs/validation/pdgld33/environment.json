@@ -1,0 +1,35 @@
+{
+  "date": "2026-11-28",
+  "code_sha": "5031d6837a5bfe9bb37064e014b5d7d1ad54d157",
+  "develop_integrated": "c3d1faea1a23be0206485b4a5552e96a6c7f5a5b",
+  "node": "24.22.0",
+  "prisma": "7.10.1",
+  "next_auth": "4.24.15",
+  "chrome": "158.0.8127.88",
+  "postgres_local": [
+    "15.19",
+    "17.12"
+  ],
+  "database": "desechable en Docker loopback; nombres aleatorios del runner",
+  "runtime": "gestor_ligas_preview, NOSUPERUSER y NOBYPASSRLS, RLS activo",
+  "mfa_matrix": {
+    "pg15": {
+      "pass": 11,
+      "fail": 0
+    },
+    "pg17": {
+      "pass": 11,
+      "fail": 0
+    }
+  },
+  "unit": {
+    "pass": 51,
+    "fail": 0
+  },
+  "session_activity": {
+    "pass": 9,
+    "fail": 0
+  },
+  "pr": "https://github.com/ChildishTitan90/gestor_ligas_deportivas/pull/76",
+  "production_or_team_database_used": false
+}

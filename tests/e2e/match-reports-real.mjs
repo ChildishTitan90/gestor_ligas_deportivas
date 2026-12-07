@@ -30,6 +30,13 @@ export async function verifyRealMatchReportBrowser({base,match,postgres}){
 
   async function click(label){await wait(`[...document.querySelectorAll('button')].some(b=>b.getClientRects().length&&!b.disabled&&(b.textContent.trim()===${JSON.stringify(label)}||b.getAttribute('aria-label')===${JSON.stringify(label)}))`);await ev(`(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.getClientRects().length&&(b.textContent.trim()===${JSON.stringify(label)}||b.getAttribute('aria-label')===${JSON.stringify(label)}));if(!b||b.disabled)throw Error('CONTROL_NOT_AVAILABLE');b.focus();b.click();})()`);}
 
+  async function confirmIdentity(name){
+    await wait(`document.querySelector('dialog[open]')?.innerText.includes('Comprobar identidad antes de incorporar') && document.querySelector('dialog[open]')?.innerText.includes(${JSON.stringify(name)})`);
+    await wait("document.querySelector('dialog[open] img')?.naturalWidth>0");
+    await click('Confirmar identidad e incorporar');
+    await wait("!document.querySelector('dialog[open]')");
+  }
+
   async function open(){await browser.command('Page.navigate',{url:`${base}/matches/${match}/report`});await wait("document.querySelector('[data-report-workspace]')||[...document.querySelectorAll('button')].some(b=>b.textContent==='Aceptar y preparar')");if(!await ev("Boolean(document.querySelector('[data-report-workspace]'))")){await click('Aceptar y preparar');await wait("document.querySelector('[data-report-workspace]')");}await wait("document.querySelector('nav[aria-label=\"Secciones de la cédula\"]')||(()=>{[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Capturar cédula')?.click();return false})()");}
 
   async function shot(){/* Evidence contains only assertions/metrics, never signatures. */}
@@ -59,9 +66,10 @@ export async function verifyRealMatchReportBrowser({base,match,postgres}){
       await choose('pitch-player',team===home?'Alonso Navegador Sintético':'Brenda Navegador Sintético');
       await ev(`(()=>{const field=document.querySelector('#pitch-slot-form input[type=number]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(field,${JSON.stringify(team===home?'17':'18')});field.dispatchEvent(new Event('input',{bubbles:true}));})()`);
       await click('Aplicar posición');
-      await wait("!document.querySelector('dialog[open]')");
+      await confirmIdentity(team===home?'Alonso Navegador Sintético':'Brenda Navegador Sintético');
     }
     await ev("(()=>{const box=[...document.querySelectorAll('input[type=checkbox]')].find(i=>i.closest('label')?.textContent.includes('Dora Navegador Sintético'));box.closest('details').open=true;box.click();})()");
+    await confirmIdentity('Dora Navegador Sintético');
     // Convocar ahora ocupa el campo automáticamente. Este fixture mínimo deja
     // explícitamente al suplente en banca para probar la sustitución posterior.
     await ev(`document.querySelector('[data-pitch="${home}"] [data-pitch-slot="1"]').click()`);

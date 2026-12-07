@@ -12,7 +12,9 @@ import { getPrisma } from "@/server/db/prisma";
 async function proposalAccess() {
   const actor = await requireOperationalUser();
   const grants = await getPermissionGrants(getPrisma(), actor.id, "scheduling", "READ");
-  const seasonGrants = grants.filter(grant => grantCoversContext(grant, {
+  // La lectura limitada al contexto propio permite consultar encuentros
+  // asignados, no la bandeja general de propuestas de toda una liga.
+  const seasonGrants = grants.filter(grant => !grant.contextOnly && grantCoversContext(grant, {
     leagueId: grant.leagueId ?? undefined, clubIds: [], hasContext: true,
   }));
   const global = seasonGrants.some(grant => !grant.leagueId);

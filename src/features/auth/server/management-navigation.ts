@@ -1,6 +1,9 @@
+import { canAccessCaseEvidence } from "@/features/discipline/server/evidence-inbox";
 import "server-only";
+import { canReadAudit } from "@/features/audit/server/queries";
 import { canReadStandings } from "@/features/standings/server/queries";
 import { canReadCatalog } from "@/features/discipline/server/catalog";
+import { canReadCases } from "@/features/discipline/server/cases";
 
 import type { ManagementNavigationGroup } from "@/components/layout/management-navigation";
 import { canCreateAccounts } from "@/features/accounts/server/queries";
@@ -25,7 +28,12 @@ import { canAccessRecorderWorkspace } from "@/features/matches/server/recorder-w
 import { canUseReportWorkspace } from "@/features/match-reports/server/service";
 import { canReadRefereeing } from "@/features/referees/server/service";
 import { canAccessRefereePresentations } from "@/features/referees/server/presentations";
+import { getPrisma } from "@/server/db/prisma";
+import { mfaEligible } from "@/server/auth/two-factor";
 import { canReadOwnRefereeAvailability } from "@/features/referees/server/own-availability";
+import { canReadCharges } from "@/features/billing/server/queries";
+import { canAccessMatchPublications } from "@/features/public-portal/server/match-publications";
+import { canReadPaymentInbox,paymentInbox } from "@/features/billing/server/submission-queries";
 const canAccessMatchEligibility = async () => canUseReportWorkspace((await requireOperationalUser()).id);
 
 /** Solo una denegación esperada oculta el enlace; los fallos de sesión o servicio se propagan. */
@@ -55,8 +63,8 @@ async function navigationCapabilities(checks: (() => Promise<boolean>)[]) {
 
 /** Presentación de rutas implementadas. Cada destino conserva su propia autorización. */
 export async function getManagementNavigation(): Promise<ManagementNavigationGroup[]> {
-  await requireOperationalUser();
-  const [teams, capture, review, accounts, players, playerReview, seasons, leagues, participations, maintenance, accountMaintenance, matchEligibility, venues, recorder, governance, catalog, venueLoans, scheduling, standings] = await navigationCapabilities([
+  const actor = await requireOperationalUser();
+  const [teams, capture, review, accounts, players, playerReview, seasons, leagues, participations, maintenance, accountMaintenance, matchEligibility, venues, recorder, governance, catalog, venueLoans, scheduling, standings, cases] = await navigationCapabilities([
     async () => (await getTeamEnrollmentCatalogs({ limit: 1 })).clubs.length > 0,
     canAccessAffiliationCapture,
     async () => (await getAffiliationReviewLeagueOptions()).length > 0,
@@ -76,6 +84,7 @@ export async function getManagementNavigation(): Promise<ManagementNavigationGro
     canAccessVenueLoans,
     canReadScheduleProposals,
     canReadStandings,
+    canReadCases,
   ]);
 
   const groups: ManagementNavigationGroup[] = [
@@ -107,11 +116,33 @@ export async function getManagementNavigation(): Promise<ManagementNavigationGro
   if (await allowed(canGenerateSchedule)) competitions.items.push({ href: "/competitions/scheduling", label: "Generar calendario", icon: "overview" });
   if (scheduling) competitions.items.push({ href: "/scheduling/proposals", label: "Propuestas de programación", icon: "overview" });
   if (standings) competitions.items.push({ href: "/standings", label: "Clasificación", icon: "overview" });
+  if (await canAccessMatchPublications(actor.id)) competitions.items.push({ href: "/portal/publications", label: "Publicar programación y resultados", icon: "review" });
   if (competitions.items.length) groups.push(competitions);
   const administration: ManagementNavigationGroup = { label: "Administración", items: [] };
   if (accountMaintenance || accounts) administration.items.push({ href: "/accounts", label: "Administrar cuentas", icon: "accounts" });
   if (governance) administration.items.push({ href: "/governance", label: "Órganos y cargos", icon: "overview" });
+  if (await allowed(canReadAudit)) administration.items.push({href:"/audit",label:"Bitácora de operaciones",icon:"review"});
+  if (await getPrisma().$transaction(tx => mfaEligible(tx, actor.id))) administration.items.push({href:"/account/security",label:"Verificación en dos pasos",icon:"accounts"});
   if (administration.items.length) groups.push(administration);
-  if (catalog) groups.push({ label: "Disciplina", items: [{ href: "/discipline/catalog", label: "Catálogo disciplinario", icon: "review" }] });
+  const evidence = await allowed(canAccessCaseEvidence);
+  if (catalog || cases || evidence) {
+    const discipline: ManagementNavigationGroup = { label: "Disciplina", items: [] };
+    if (catalog) discipline.items.push({ href: "/discipline/catalog", label: "Catálogo disciplinario", icon: "review" });
+    if (cases) discipline.items.push({ href: "/discipline/cases", label: "Expedientes disciplinarios", icon: "review" });
+    if (evidence) discipline.items.push({ href: "/discipline/evidence", label: "Evidencias autorizadas", icon: "review" });
+    groups.push(discipline);
+  }
+  if (await allowed(canReadCharges)) {
+    const treasury:ManagementNavigationGroup={ label: "Tesorería", items: [{ href: "/treasury/charges", label: "Cargos", icon: "overview" }] };
+    let pending=0;
+    if(await allowed(async()=>{
+      if(!await canReadPaymentInbox())return false;
+      pending=(await paymentInbox()).submissions.filter(row=>row.status==="PENDING").length;
+      return true;
+    })){
+      treasury.items.push({href:"/treasury/payments",label:pending?`Pagos por revisar (${pending})`:"Pagos por revisar",icon:"review"});
+    }
+    groups.push(treasury);
+  }
   return groups;
 }

@@ -1,0 +1,18 @@
+export const billingMessages: Record<string, string> = {
+  INVALID_INPUT: "Revisa el importe y las fechas antes de enviar.",
+  FORBIDDEN: "Tu cuenta ya no tiene permiso para esta operación. Vuelve a consultar el contexto.",
+  CONTEXT_CHANGED: "El contexto cambió. Vuelve a consultar antes de crear un cargo.",
+  INVALID_DUE_DATE: "El vencimiento debe ser igual o posterior a la emisión del cargo.",
+  INVALID_PERIOD: "El periodo debe quedar dentro de la ventana del plan semanal.",
+  DUPLICATE_CHARGE: "Ya hay un cargo para este concepto, destinatario y periodo con otros datos. Consulta su detalle.",
+  OPERATION_KEY_REUSED: "La clave de este intento corresponde a otros datos. Consulta el resultado original.",
+  VERSION_CONFLICT: "Otra persona modificó el cargo. Vuelve a consultar su versión antes de corregirlo.",
+  CHARGE_HAS_PAYMENTS: "El cargo ya tiene pagos registrados y no se puede modificar. Consulta sus movimientos e historial.",
+  RESOLUTION_UNAVAILABLE: "No hay una resolución de multa verificable en tu ámbito. Actualiza la captura y elige una resolución emitida.",
+  RESOLUTION_CHANGED: "La resolución cambió, fue suspendida o requiere revisión por recurso. Actualiza antes de crear la multa; no se emitió otro cargo.",
+  RESOLUTION_RECIPIENT_MISMATCH: "El destinatario no corresponde al equipo o al club de la inscripción sancionada.",
+  RESOLUTION_AMOUNT_MISMATCH: "El importe debe coincidir exactamente con la resolución. No se puede cambiar desde Tesorería.",
+  FINE_ALREADY_CHARGED: "Esta sanción ya tiene un cargo con otros datos. Consulta el cargo existente; no se creó otra deuda.",
+  POLICY_UNCONFIRMED: "Esta modificación necesita una decisión pendiente de la Liga.",
+  SEASON_CLOSED: "La temporada está cerrada. Su configuración automática ya no admite cambios.",
+};

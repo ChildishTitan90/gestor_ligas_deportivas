@@ -229,6 +229,10 @@ model charge_concepts {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model charges {
+  payment_submissions payment_submissions[]
+  automation_source String? @unique
+  automation_policy_id String? @db.Uuid
+  billing_automation_policies billing_automation_policies? @relation(fields:[automation_policy_id],references:[id],onDelete:NoAction,onUpdate:NoAction)
   id                String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   season_id         String             @db.Uuid
   club_id           String?            @db.Uuid
@@ -257,6 +261,8 @@ model charges {
   payments          payments[]
 
   @@unique([billing_plan_id, period_start_date])
+  @@unique([season_id, club_id, charge_concept_id, period_start_date, period_end_date], map: "charges_club_business_period", where: raw("((club_id IS NOT NULL) AND (automation_source IS NULL) AND (sanction_id IS NULL))"))
+  @@unique([season_id, season_team_id, charge_concept_id, period_start_date, period_end_date], map: "charges_team_business_period", where: raw("((season_team_id IS NOT NULL) AND (automation_source IS NULL) AND (sanction_id IS NULL))"))
   @@index([charge_concept_id], map: "fk_charges_charge_concept_id_fkey")
   @@index([club_id], map: "fk_charges_club_id_fkey")
   @@index([club_id, season_id], map: "fk_charges_club_id_season_id_fkey")
@@ -631,6 +637,8 @@ model event_types {
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model files {
+  player_credentials player_credentials[]
+  payment_submission payment_submissions?
   referee_credential referee_presentation_credentials?
   id                                                                String                      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   storage_key                                                       String                      @unique
@@ -778,6 +786,7 @@ model imports {
 
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model leagues {
+  billing_bank_account billing_bank_accounts?
   referee_operations referee_operations[]
   id                     String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name                   String                   @unique
@@ -1249,6 +1258,11 @@ model payment_voids {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model payments {
+  submission payment_submissions?
+  external_reference String? @db.VarChar(200)
+  replaces_payment_id String? @unique @db.Uuid
+  original_payment payments? @relation("payment_replacement",fields:[replaces_payment_id],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  replacement_payment payments? @relation("payment_replacement")
   id               String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   charge_id        String         @db.Uuid
   reference_number String         @unique
@@ -1265,6 +1279,7 @@ model payments {
 
   @@index([charge_id], map: "fk_payments_charge_id_fkey")
   @@index([receipt_file_id], map: "fk_payments_receipt_file_id_fkey")
+  @@unique([receipt_file_id], map:"payments_receipt_file_unique", where:raw("(receipt_file_id IS NOT NULL)"))
   @@index([recorded_by], map: "fk_payments_recorded_by_fkey")
   @@schema("sports_management")
 }
@@ -1424,6 +1439,7 @@ model player_category_participations {
 }
 
 model player_registrations {
+  player_credentials player_credentials[]
   jersey_number         Int?
   @@unique([season_team_id, jersey_number], map: "player_registration_team_jersey_key")
   history_snapshot season_registration_history?
@@ -1534,17 +1550,25 @@ model publications {
   matchday_id                            String?            @db.Uuid
   status                                 String             @default("DRAFT")
   public_data                            Json
+  source_ref                             Json?
+  previous_publication_id                String?            @db.Uuid
   created_by                             String             @db.Uuid
   reviewed_by                            String?            @db.Uuid
   published_by                           String?            @db.Uuid
   published_at                           DateTime?          @db.Timestamptz(6)
+  withdrawn_by                           String?            @db.Uuid
+  withdrawn_at                           DateTime?          @db.Timestamptz(6)
+  withdrawal_reason                      String?
   created_at                             DateTime           @default(now()) @db.Timestamptz(6)
   users_publications_created_byTousers   users              @relation("publications_created_byTousers", fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
   leagues                                leagues            @relation(fields: [league_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   matches                                matches?           @relation(fields: [match_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  previous_publication                   publications?      @relation("publication_versions", fields: [previous_publication_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  next_publications                      publications[]     @relation("publication_versions")
   matchdays                              matchdays?         @relation(fields: [matchday_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   news                                   news?              @relation(fields: [news_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   users_publications_published_byTousers users?             @relation("publications_published_byTousers", fields: [published_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users_publications_withdrawn_byTousers users?             @relation("publications_withdrawn_byTousers", fields: [withdrawn_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
   users_publications_reviewed_byTousers  users?             @relation("publications_reviewed_byTousers", fields: [reviewed_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
   sanctions                              sanctions?         @relation(fields: [sanction_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   seasons                                seasons?           @relation(fields: [season_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -1553,9 +1577,11 @@ model publications {
   @@index([created_by], map: "fk_publications_created_by_fkey")
   @@index([league_id], map: "fk_publications_league_id_fkey")
   @@index([match_id], map: "fk_publications_match_id_fkey")
+  @@index([previous_publication_id], map: "fk_publications_previous_publication_id_fkey")
   @@index([matchday_id], map: "fk_publications_matchday_id_fkey")
   @@index([news_id], map: "fk_publications_news_id_fkey")
   @@index([published_by], map: "fk_publications_published_by_fkey")
+  @@index([withdrawn_by], map: "fk_publications_withdrawn_by_fkey")
   @@index([reviewed_by], map: "fk_publications_reviewed_by_fkey")
   @@index([sanction_id], map: "fk_publications_sanction_id_fkey")
   @@index([season_id], map: "fk_publications_season_id_fkey")
@@ -1880,6 +1906,8 @@ model season_teams {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model seasons {
+  player_credentials player_credentials[]
+  billing_automation_policies billing_automation_policies[]
   referee_operations referee_operations[]
   registration_history season_registration_history[]
   identity_closure season_identity_closures?
@@ -1923,6 +1951,8 @@ model seasons {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model sessions {
+  mfa_state String @default("VERIFIED")
+  mfa_expires_at DateTime? @db.Timestamptz(6)
   id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   user_id          String    @db.Uuid
   token_hash       String    @unique
@@ -2134,6 +2164,13 @@ model user_roles {
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 /// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
 model users {
+  generated_player_credentials player_credentials[]
+  submitted_payments payment_submissions[] @relation("payment_submitter")
+  reviewed_payments payment_submissions[] @relation("payment_reviewer")
+  billing_bank_accounts billing_bank_accounts[]
+  mfa_factor mfa_factors?
+  mfa_codes mfa_recovery_codes[]
+  billing_automation_policies billing_automation_policies[]
   venue_loan_owner_reviews venue_loans[] @relation("VenueLoanOwnerReviewer")
   uploaded_referee_credentials referee_presentation_credentials[]
   submitted_referee_presentations referee_presentations[] @relation("presentation_requester")
@@ -2202,6 +2239,7 @@ model users {
   promotion_relegation_proposals                                           promotion_relegation_proposals[]
   publications_publications_created_byTousers                              publications[]                   @relation("publications_created_byTousers")
   publications_publications_published_byTousers                            publications[]                   @relation("publications_published_byTousers")
+  publications_publications_withdrawn_byTousers                            publications[]                   @relation("publications_withdrawn_byTousers")
   publications_publications_reviewed_byTousers                             publications[]                   @relation("publications_reviewed_byTousers")
   referee_assignments_referee_assignments_approved_byTousers               referee_assignments[]            @relation("referee_assignments_approved_byTousers")
   referee_assignments_referee_assignments_created_byTousers                referee_assignments[]            @relation("referee_assignments_created_byTousers")
@@ -2556,5 +2594,116 @@ model password_recovery_budgets {
   hits         Int
 
   @@index([window_start], map: "password_recovery_budgets_window_start_idx")
+  @@schema("sports_management")
+}
+
+model mfa_factors {
+  user_id String @id @db.Uuid
+  encrypted_secret String?
+  last_step BigInt?
+  pending_secret String?
+  pending_id String? @db.Uuid
+  pending_expires_at DateTime? @db.Timestamptz(6)
+  pending_session_hash String?
+  revision Int @default(0)
+  failed_attempts Int @default(0)
+  blocked_until DateTime? @db.Timestamptz(6)
+  users users @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  @@schema("sports_management")
+}
+model mfa_recovery_codes {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id String @db.Uuid
+  code_hash String @unique
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  consumed_at DateTime? @db.Timestamptz(6)
+  users users @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  @@index([user_id], map: "mfa_recovery_codes_user_id_idx")
+  @@schema("sports_management")
+}
+
+/// Configuración versionada; no sustituye charges ni billing_plans.
+model billing_automation_policies {
+ id String @id @db.Uuid
+ season_id String @db.Uuid
+ kind String
+ revision Int
+ enabled Boolean
+ amount Decimal @db.Decimal(12,2)
+ due_days Int
+ first_matchday Int
+ last_matchday Int
+ created_by String @db.Uuid
+ created_at DateTime @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+ reason String
+ request_hash String @db.VarChar(64)
+ seasons seasons @relation(fields:[season_id],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ users users @relation(fields:[created_by],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ charges charges[]
+ @@unique([season_id,kind,revision])
+ @@schema("sports_management")
+}
+
+model payment_submissions {
+  id String @id @db.Uuid
+  charge_id String @db.Uuid
+  submitted_by String @db.Uuid
+  input_hash String
+  amount Decimal @db.Decimal(12,2)
+  paid_on DateTime @db.Date
+  external_reference String @db.VarChar(200)
+  receipt_file_id String @unique @db.Uuid
+  reason String
+  status String @default("PENDING")
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  reviewed_by String? @db.Uuid
+  reviewed_at DateTime? @db.Timestamptz(6)
+  review_reason String?
+  review_key String? @unique @db.Uuid
+  review_hash String?
+  payment_id String? @unique @db.Uuid
+  charges charges @relation(fields:[charge_id],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  submitter users @relation("payment_submitter",fields:[submitted_by],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  reviewer users? @relation("payment_reviewer",fields:[reviewed_by],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  files files @relation(fields:[receipt_file_id],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  payments payments? @relation(fields:[payment_id],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  @@index([charge_id,status])
+  @@unique([charge_id], map: "payment_submissions_one_pending_per_charge", where: raw("(status = 'PENDING'::text)"))
+  @@schema("sports_management")
+}
+
+model billing_bank_accounts {
+  league_id String @id @db.Uuid
+  bank String @db.VarChar(100)
+  beneficiary String @db.VarChar(180)
+  clabe String @db.Char(18)
+  revision Int @default(1)
+  updated_by String @db.Uuid
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  leagues leagues @relation(fields:[league_id],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  users users @relation(fields:[updated_by],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  @@schema("sports_management")
+}
+
+model player_credentials {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  registration_id String @db.Uuid
+  season_id String @db.Uuid
+  photo_file_id String @db.Uuid
+  version Int
+  source_hash String @db.VarChar(64)
+  reference_number String @unique
+  verification_token_hash String @unique @db.VarChar(64)
+  snapshot Json
+  image_data Bytes
+  generated_by String @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  valid_until DateTime @db.Date
+  player_registrations player_registrations @relation(fields:[registration_id],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  seasons seasons @relation(fields:[season_id],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  files files @relation(fields:[photo_file_id],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  users users @relation(fields:[generated_by],references:[id],onDelete:NoAction,onUpdate:NoAction)
+  @@unique([registration_id,version])
+  @@index([registration_id,version(sort:Desc)],map:"player_credentials_registration")
   @@schema("sports_management")
 }

@@ -17,6 +17,7 @@ function harness(environment = 'development') {
   const messages = [];
   const redirects = [];
   let sessionActive = true;
+  let mfaReceipt = false;
   let actorId = 'synthetic-user';
   const pendingPaths = new Set();
   let timerId = 0;
@@ -33,6 +34,7 @@ function harness(environment = 'development') {
     };
   }
   const document = eventTarget();
+  document.querySelector = selector => mfaReceipt && selector === '[data-mfa-revocation-receipt="true"]' ? {} : null;
   const window = { ...eventTarget(), location: { pathname: '/access', replace(path) { redirects.push(path); } } };
   let pathname = '/access';
   const router = { refresh() {} };
@@ -75,6 +77,7 @@ function harness(environment = 'development') {
   return {
     calls, timers, messages, document, window, pendingPaths, redirects,
     revokeSession() { sessionActive = false; },
+    showMfaReceipt() { mfaReceipt = true; },
     changeAccount() { sessionActive = true; actorId = 'other-synthetic-user'; },
     render(path) {
       pathname = path; window.location.pathname = path; refIndex = 0; sandboxModule.exports.SessionActivity();
@@ -144,7 +147,7 @@ test('producción y test no omiten el monitor al visitar la misma ruta', async (
 });
 
 test('revocar la sesión conserva el resultado público de confirmación; gestión sigue redirigiendo', async () => {
-  for (const path of ['/email-change/confirm', '/access']) {
+  for (const path of ['/email-change/confirm', '/verify/player-credentials', '/verify/player-credentials/synthetic-token', '/access']) {
     const h = harness('production'); h.render(path); await flush();
     h.revokeSession(); h.window.emit('online'); await flush();
     assert.deepEqual(h.redirects, path === '/access' ? ['/login'] : []);
@@ -173,5 +176,17 @@ test('otra cuenta tras vencer la sesión retira la captura anterior de la pantal
     h.changeAccount(); h.window.emit('online'); await flush();
     assert.deepEqual(h.redirects, ['/matches']);
     h.unmount();
+  }
+});
+
+
+test('MFA conserva solo el acuse de entrega única tras revocación; las demás pantallas siguen redirigiendo', async () => {
+  for (const path of ['/account/security', '/two-factor']) {
+    const h = harness();h.render(path);await flush();h.showMfaReceipt();h.revokeSession();h.window.emit('focus');await flush();
+    assert.deepEqual(h.redirects, []);h.unmount();
+  }
+  for (const [path, receipt] of [['/access', true], ['/two-factor', false], ['/account/security', false]]) {
+    const h = harness();h.render(path);await flush();if(receipt)h.showMfaReceipt();h.revokeSession();h.window.emit('focus');await flush();
+    assert.deepEqual(h.redirects, ['/login']);h.unmount();
   }
 });

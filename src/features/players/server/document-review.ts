@@ -1,3 +1,4 @@
+import type {PrivatePlayerDocumentStorage} from "./document-storage";
 import "server-only";
 import {createHash} from "node:crypto";
 import {z} from "zod";
@@ -38,7 +39,7 @@ export async function readDocumentReviewForActor(actorId:string,id:string){
     return {registrationId:id,player:await readRegistrationLabels(tx,id),fingerprint:state.fingerprint,documents:state.documents.filter(d=>d.document_types.code!=="AGE_EXCEPTION_LETTER").map(d=>({id:d.id,code:d.document_types.code,name:d.document_types.name,status:d.status,identityVerified:d.document_types.code==="INE" && !!state.evidence.ine})),history:reviews.map(r=>({date:r.occurred_at.toISOString(),reason:r.reason,decision:(r.new_data as {decision:string}).decision}))};
   });
 }
-export async function decideDocumentReviewForActor(actorId:string,id:string,input:unknown){
+export async function decideDocumentReviewForActor(actorId:string,id:string,input:unknown,storage?:PrivatePlayerDocumentStorage){
   const parsed=documentReviewSchema.safeParse(input);if(!parsed.success)throw new PlayerDocumentError("INVALID_DOCUMENT",400);
   const body=parsed.data;
   const h=hash(["document-review:v1",actorId,body.operationKey]);
@@ -60,7 +61,7 @@ export async function decideDocumentReviewForActor(actorId:string,id:string,inpu
   },{timeout:15000});
   // La revisión ya tiene acuse. Reintentar la misma decisión recupera también
   // esta evaluación local; nunca vuelve a consultar un proveedor.
-  if(body.decision==="APPROVE")await activateVerifiedAdultForActor(actorId,id,"APPROVE");
+  if(body.decision==="APPROVE")await activateVerifiedAdultForActor(actorId,id,"APPROVE",storage);
   return result;
 }
 export async function getDocumentReviewQueue(){

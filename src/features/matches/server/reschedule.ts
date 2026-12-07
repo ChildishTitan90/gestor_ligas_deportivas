@@ -1,4 +1,5 @@
 import "server-only";
+import { chargeScheduledMatchesInTransaction } from "@/features/billing/server/automation-service";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
@@ -10,6 +11,9 @@ import { storedProposalSchema } from "@/features/scheduling/stored-proposal";
 import { captureUpdatedSchedule } from "@/features/scheduling/server/updated-schedule-pdf";
 import { rescheduleSchema } from "../schemas";
 import { MatchTransitionError } from "../transition-rules";
+import { assertPlayoffDate } from "./playoff-date";
+import { playoffVenueAllowed } from "./playoff-venue";
+import { syncPublishedScheduleInTransaction } from "@/features/public-portal/server/schedule-publications";
 
 const policySchema=z.object({complexOnlyFinalRounds:z.number().int().nonnegative().optional(),
   scheduling:z.object({venueStages:z.array(z.object({fromRound:z.number().int().positive(),toRound:z.number().int().positive(),venueIds:z.array(z.uuid()).min(1)}))}).optional()}).passthrough();
@@ -75,6 +79,7 @@ export async function rescheduleAbsentMatchInTransaction(tx:Prisma.TransactionCl
   if(date<seasons[0].start_date.toISOString().slice(0,10)||date>seasons[0].end_date.toISOString().slice(0,10) || (absent && match.starts_at && start<=match.starts_at))
     throw new MatchTransitionError("INVALID_RESCHEDULE_DATE");
   if(!absent && !initial && match.starts_at?.getTime()===start.getTime() && match.venue_id===input.venueId) throw new MatchTransitionError("RESCHEDULE_UNCHANGED");
+  await assertPlayoffDate(tx,match.id,date);
   const category=await tx.groups.findUniqueOrThrow({where:{id:match.group_id},select:{season_categories:{select:{competition_rule_id:true}}}});
   const rule=await tx.competition_rules.findUniqueOrThrow({where:{id:category.season_categories.competition_rule_id},select:{status:true,competition_rule_parameters:{where:{parameter_key:"calendar"},select:{parameter_value:true,requires_validation:true,validated_by:true}}}});
   const param=rule.competition_rule_parameters[0],policy=policySchema.safeParse(param?.parameter_value);
@@ -86,6 +91,7 @@ export async function rescheduleAbsentMatchInTransaction(tx:Prisma.TransactionCl
     homeSeasonTeamId:match.home_team_id,awaySeasonTeamId:match.away_team_id,startsAt:start,complexOnlyFinalRounds:policy.data.complexOnlyFinalRounds??0});
   const option=options.find(value=>value.venueId===input.venueId);
   if(!option) throw new MatchTransitionError("VENUE_NOT_AVAILABLE");
+  if(!await playoffVenueAllowed(tx,match.id,input.venueId,date,option.source)) throw new MatchTransitionError("VENUE_STAGE");
   const conflicts=await tx.$queryRaw<{busy:boolean}[]>`SELECT EXISTS (
     SELECT 1 FROM sports_management.venue_reservations WHERE match_id <> ${match.id}::uuid
       AND venue_id = ${input.venueId}::uuid AND time_range && tstzrange(${start},${option.reservedUntil},'[)')
@@ -97,6 +103,7 @@ export async function rescheduleAbsentMatchInTransaction(tx:Prisma.TransactionCl
   if(conflicts[0]?.busy) throw new MatchTransitionError("RESERVATION_CONFLICT");
   const finalDate=venueLocalTime(new Date(option.reservedUntil.getTime()-1),seasons[0].timezone).slice(0,10);
   if(finalDate>seasons[0].end_date.toISOString().slice(0,10)) throw new MatchTransitionError("INVALID_RESCHEDULE_DATE");
+  if(finalDate!==date) await assertPlayoffDate(tx,match.id,finalDate);
   const breaks=await tx.season_breaks.findMany({where:{season_id:match.season_id},select:{starts_at:true,ends_at:true}});
   if(breaks.some(value=>date<=value.ends_at.toISOString().slice(0,10)&&finalDate>=value.starts_at.toISOString().slice(0,10))) throw new MatchTransitionError("SEASON_BREAK");
   const sanction=await tx.sanctions.findFirst({where:{season_team_id:{in:[match.home_team_id,match.away_team_id]},blocks_participation:true,
@@ -114,7 +121,7 @@ export async function rescheduleAbsentMatchInTransaction(tx:Prisma.TransactionCl
     user_id:actorId,reason:input.reason,expected_version:input.expectedVersion}});
   if (absent && report) {
     const emptyDraft={lineups:[],captains:{},events:[],score:{home:null,away:null},remarks:"",incidents:"",signatures:{}};
-    await tx.match_reports.update({where:{id:report.id},data:{version:{increment:1},remarks:"",draft_data:{formatVersion:1,draft:emptyDraft}}});
+    await tx.match_reports.update({where:{id:report.id},data:{version:{increment:1},remarks:"",draft_data:{formatVersion:1,draft:emptyDraft}},select:{id:true}});
   }
   let pdfVersion:number|null=null;
   if(seasons[0].proposal_id) {
@@ -122,5 +129,7 @@ export async function rescheduleAbsentMatchInTransaction(tx:Prisma.TransactionCl
     if(proposal?.status==="APPROVED" && storedProposalSchema.safeParse(proposal.parameters).success)
       pdfVersion=await captureUpdatedSchedule(tx,seasons[0].proposal_id,actorId,input.reason);
   }
+  await chargeScheduledMatchesInTransaction(tx, match.season_id, undefined, match.id);
+  await syncPublishedScheduleInTransaction(tx, match.id, actorId);
   return {operationId:input.operationId,matchId:match.id,appliedVersion:input.expectedVersion+1,replayed:false,pdfVersion};
 }

@@ -27,7 +27,7 @@ test("PDGLD-148: recorrido de cédula sintética en Chrome", { timeout: 180000 }
       import {createReportDemo} from './src/features/match-reports/demo-data';
       let revision=0; const root=createRoot(document.getElementById('root'));
       window.networkCalls=[]; window.fetch=(...args)=>{window.networkCalls.push(String(args[0]));if(window.fixtureConfirmationStatus)return Promise.resolve(Response.json({code:'CONFIRMATION_DEPENDENCIES_PENDING'},{status:window.fixtureConfirmationStatus}));throw Error('Red prohibida en demo de componentes');};
-      window.fixture={render(scenario='draft') {window.fixtureConfirmationStatus=0;const online=scenario.startsWith('online-');const offline=scenario.startsWith('offline-preview-')?scenario.slice(16):null;const download=scenario.startsWith('offline-download-')?scenario.slice(17):null;const data=offline?createOfflineCapturePreview(offline):createReportDemo(online?'confirmed':scenario==='no-show'?'empty':scenario);if(scenario==='no-show')data.match.status={code:'CONFIRMED',label:'Confirmado',captureAllowed:true};if(online){data.scenario='draft';data.report.status='DRAFT';data.report.confirmedAt=null;data.match.status={code:'IN_PROGRESS',label:'En curso',captureAllowed:true};data.confirmation={available:scenario==='online-rejected',message:'La confirmación final todavía no está disponible. Guarda el borrador para conservar esta captura y continuar después.'};}window.fixturePath=scenario.startsWith('real-')?'/matches':'/matches/report-demo/demo-018';flushSync(()=>root.render(<ManagementShell key={++revision}
+      window.fixture={render(scenario='draft',credentialState='current') {window.fixtureConfirmationStatus=0;const online=scenario.startsWith('online-');const offline=scenario.startsWith('offline-preview-')?scenario.slice(16):null;const download=scenario.startsWith('offline-download-')?scenario.slice(17):null;const data=offline?createOfflineCapturePreview(offline):createReportDemo(online?'confirmed':scenario==='no-show'?'empty':scenario);if(credentialState==='missing')data.players[0].credential=null;if(credentialState==='expired')data.players[0].credential={...data.players[0].credential,state:'EXPIRED',imageUrl:null};if(credentialState==='loading')data.players[0].credential.imageUrl='/pending-credential.svg';if(credentialState==='image-error')data.players[0].credential.imageUrl='data:image/png;base64,eHh4';if(scenario==='no-show')data.match.status={code:'CONFIRMED',label:'Confirmado',captureAllowed:true};if(online){data.scenario='draft';data.report.status='DRAFT';data.report.confirmedAt=null;data.match.status={code:'IN_PROGRESS',label:'En curso',captureAllowed:true};data.confirmation={available:scenario==='online-rejected',message:'La confirmación final todavía no está disponible. Guarda el borrador para conservar esta captura y continuar después.'};}window.fixturePath=scenario.startsWith('real-')?'/matches':'/matches/report-demo/demo-018';flushSync(()=>root.render(<ManagementShell key={++revision}
         account={{username:'demo.sintetica',initials:'DS',roleNames:['Cuenta de ejemplo']}}
         navigation={[{label:scenario.startsWith('real-')?'Arbitraje':'Arbitraje · Demo',items:[{href:scenario.startsWith('real-')?'/matches':'/matches/report-demo',label:scenario.startsWith('real-')?'Cédula arbitral':'Demo · Cédula arbitral',icon:'players'}]}]}>
         {scenario==='real-empty'?<MatchReportList matches={[]}/>:scenario==='real-list'?<MatchReportList matches={[{id:'synthetic',number:'PARTIDO-7',status:'En curso',statusCode:'IN_PROGRESS',startsAt:'2026-12-05T16:00:00Z',season:'Apertura 2026',category:'Libre',group:'A',matchday:7,venue:'Cancha de prueba',home:'Deportivo Encinos',away:'Atlético Cantera'}]}/>:scenario==='list'?<ReportDemoList/>:download?<OfflinePreviewList scenario={download}/>:<ReportWorkspace data={data} live={online?{actorId:'synthetic-actor'}:undefined} offlinePreview={offline??undefined}/>}
@@ -41,7 +41,9 @@ test("PDGLD-148: recorrido de cédula sintética en Chrome", { timeout: 180000 }
           : "import React from 'react';export default function Image({unoptimized,...props}){return <img {...props}/>}" , loader: "jsx", resolveDir: process.cwd() }));
     } }],
   });
+  const pendingCredentialImages=[];
   const server = createServer((req, res) => {
+    if(req.url==='/pending-credential.svg'){pendingCredentialImages.push(res);return;}
     res.setHeader("Content-Type", req.url === "/bundle.js" ? "text/javascript" : "text/html");
     res.end(req.url === "/bundle.js" ? bundle.outputFiles[0].contents : `<!doctype html><html lang="es"><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style></head><body><div id="root"></div><script src="/bundle.js"></script></body></html>`);
   });
@@ -55,7 +57,7 @@ test("PDGLD-148: recorrido de cédula sintética en Chrome", { timeout: 180000 }
   const completedStages = `[...${stages}.querySelectorAll('button[aria-describedby]')].map(button=>button.getAttribute('aria-label'))`;
   const click = text => ev(`(()=>{const b=[...document.querySelectorAll('button,a')].find(b=>b.getClientRects().length && (b.textContent.trim()===${JSON.stringify(text)} || b.getAttribute('aria-label')===${JSON.stringify(text)}));if(!b||b.disabled)throw Error('Control no disponible: '+${JSON.stringify(text)});b.focus();b.click();})()`);
   const key = async name => { for (const type of ["keyDown", "keyUp"]) await browser.command("Input.dispatchKeyEvent", { type, key: name, code: name, windowsVirtualKeyCode: name === "Enter" ? 13 : name === "Escape" ? 27 : name === "Tab" ? 9 : 40 }); };
-  const render = async scenario => { await ev(`window.fixture.render(${JSON.stringify(scenario)})`); await ev("new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))"); };
+  const render = async (scenario,credentialState='current') => { await ev(`window.fixture.render(${JSON.stringify(scenario)},${JSON.stringify(credentialState)})`); await ev("new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))"); };
   const select = async (id, label) => {
     // Esperar al pintado y al foco inicial del diálogo antes de abrir su selector.
     await ev("new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))");
@@ -303,10 +305,48 @@ test("PDGLD-148: recorrido de cédula sintética en Chrome", { timeout: 180000 }
     assert.equal(await ev("document.getElementById('custom-formation-home').value"),"4-4-2");
   });
 
+  await t.test("credencial: confirmar identidad es previo a convocar; Escape conserva la selección",async()=>{
+    await render('empty');await click('Capturar cédula');
+    await ev("document.querySelector('section[aria-label=\"Alineaciones\"] article details:last-child').open=true");
+    const first="document.querySelector('section[aria-label=\"Alineaciones\"] article input[type=checkbox]')";
+    await ev(first+".focus();"+first+".click()");await wait("document.querySelector('dialog[open]')");assert.equal(await ev(first+".checked"),false);
+    await key('Escape');await wait("!document.querySelector('dialog[open]')");assert.equal(await ev(first+".checked"),false);assert.equal(await ev('document.activeElement==='+first),true);
+    await ev(first+".click()");await wait("[...document.querySelectorAll('dialog[open] button')].some(b=>b.textContent.includes('Confirmar identidad e incorporar')&&!b.disabled)");
+    await click('Confirmar identidad e incorporar');await wait("!document.querySelector('dialog[open]')");assert.equal(await ev(first+".checked"),true);
+  });
+
+  await t.test('credencial: cargar la imagen es obligatorio antes de confirmar identidad',async()=>{
+    await render('empty','loading');await click('Capturar cédula');
+    await ev("document.querySelector('section[aria-label=\"Alineaciones\"] article details:last-child').open=true");
+    const first="document.querySelector('section[aria-label=\"Alineaciones\"] article input[type=checkbox]')";
+    await ev(first+'.click()');await wait("document.querySelector('dialog[open]')?.innerText.includes('Cargando la credencial')");
+    const confirm="[...document.querySelectorAll('dialog[open] button')].find(b=>b.textContent.includes('Confirmar identidad e incorporar'))";
+    assert.equal(await ev(confirm+'.disabled'),true);
+    for(let n=0;n<30&&!pendingCredentialImages.length;n++)await new Promise(resolve=>setTimeout(resolve,50));
+    assert.ok(pendingCredentialImages.length,'Solicitud de imagen local pendiente');
+    for(const response of pendingCredentialImages.splice(0)){response.setHeader('content-type','image/svg+xml');response.end('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="240"><rect width="400" height="240" fill="white"/><text x="10" y="30">Credencial sintetica sin validez</text></svg>');}
+    await wait(confirm+'&&!'+confirm+'.disabled');await click('Cancelar');assert.equal(await ev(first+'.checked'),false);
+  });
+
+  for(const [state,message]of [['missing','Credencial no emitida'],['expired','Esta credencial no está vigente'],['image-error','No se pudo cargar la credencial']]){
+    await t.test(`credencial: ${state} bloquea la incorporación y conserva el jugador sin seleccionar`,async()=>{
+      await render('empty',state);await click('Capturar cédula');
+      await ev("document.querySelector('section[aria-label=\"Alineaciones\"] article details:last-child').open=true");
+      const first="document.querySelector('section[aria-label=\"Alineaciones\"] article input[type=checkbox]')";
+      await ev(first+'.click()');await wait(`document.querySelector('dialog[open]')?.innerText.includes(${JSON.stringify(message)})`);
+      assert.equal(await ev("[...document.querySelectorAll('dialog[open] button')].find(b=>b.textContent.includes('Confirmar identidad e incorporar')).disabled"),true);
+      await key('Escape');await wait("!document.querySelector('dialog[open]')");assert.equal(await ev(first+'.checked'),false);
+    });
+  }
+
   await t.test("convocar trece llena el once y conserva dos en banca",async()=>{
     await render('empty');await click('Capturar cédula');
     await ev("document.querySelector('section[aria-label=\"Alineaciones\"] article details:last-child').open=true");
-    for(let i=0;i<13;i++)await ev(`document.querySelector('section[aria-label="Alineaciones"] article').querySelectorAll('input[type=checkbox]')[${i}].click()`);
+    for(let i=0;i<13;i++){
+      await ev(`document.querySelector('section[aria-label="Alineaciones"] article').querySelectorAll('input[type=checkbox]')[${i}].click()`);
+      await wait("[...document.querySelectorAll('dialog[open] button')].some(b=>b.textContent.includes('Confirmar identidad e incorporar')&&!b.disabled)");
+      await click('Confirmar identidad e incorporar');await wait("!document.querySelector('dialog[open]')");
+    }
     assert.match(await visibleText(),/11\/11 titulares asignados/);
     assert.match(await visibleText(),/Banca · 2/);
     assert.equal(await ev("[...document.querySelectorAll('[data-pitch=home] button')].filter(b=>!b.innerText.includes('+')).length"),11);

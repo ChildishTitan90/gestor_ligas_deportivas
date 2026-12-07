@@ -15,12 +15,13 @@ import { loadApprovedLoanWindows } from "./loan-windows";
 import { pendingEncounter } from "../pending-encounters";
 import { proposeTeamSwap } from "../team-swap";
 import { storedProposalSchema } from "../stored-proposal";
+import { playoffRulesSchema } from "@/features/competitions/playoff-qualification";
 
 export class SchedulingError extends Error {
   constructor(public code: string, public status = 409) { super(code); }
 }
 const dateOnly=(d:Date)=>d.toISOString().slice(0,10);
-const calendarSchema=z.object({rounds:z.number().int().min(1).max(4),matchDurationMinutes:z.number().int().positive(),complexOnlyFinalRounds:z.number().int().nonnegative().optional(),scheduling:schedulingPolicySchema});
+const calendarSchema=z.object({rounds:z.number().int().min(1).max(4),matchDurationMinutes:z.number().int().positive(),complexOnlyFinalRounds:z.number().int().nonnegative().optional(),scheduling:schedulingPolicySchema,playoff:playoffRulesSchema.extend({regularDeadline:z.iso.date(),dates:z.array(z.iso.date()).optional()}).optional()});
 
 export async function generateSchedule(input:unknown) {
   const actor=await requireOperationalUser();
@@ -57,7 +58,11 @@ async function loadScheduleContext(tx:Prisma.TransactionClient,input:{seasonId:s
   const parameter=rule.competition_rule_parameters.find(p=>p.parameter_key==="calendar");
   const config=calendarSchema.safeParse(parameter?.parameter_value);
   if(rule.status!=="APPROVED" || !parameter || parameter.requires_validation || !parameter.validated_by || !config.success) throw new SchedulingError("APPROVED_SCHEDULING_POLICY_REQUIRED");
-  const teams=await tx.season_teams.findMany({where:{group_id:group.id,status:{in:["REGISTERED","ACTIVE"]}},include:{teams:{include:{clubs:true}},club_affiliations:true}});
+  const teams=await tx.season_teams.findMany({where:{group_id:group.id,status:{in:["REGISTERED","ACTIVE"]}},select:{
+    id:true,club_id:true,season_category_id:true,
+    teams:{select:{name:true,status:true,clubs:{select:{status:true}}}},
+    club_affiliations:{select:{id:true,status:true}},
+  }});
   if(teams.some(t=>t.teams.status!=="ACTIVE" || t.teams.clubs.status!=="ACTIVE" || t.club_affiliations.status!=="APPROVED" || t.season_category_id!==category.id)) throw new SchedulingError("TEAM_NOT_AUTHORIZED");
   for(const team of teams) {
     const authorization=await tx.club_affiliation_categories.findFirst({where:{affiliation_id:team.club_affiliations.id,
@@ -71,6 +76,7 @@ async function loadScheduleContext(tx:Prisma.TransactionClient,input:{seasonId:s
   const count=(teams.length%2?teams.length:teams.length-1)*config.data.rounds;
   const days=calendarMatchdays(seasonDays,count);
   if(!days) throw new SchedulingError("MATCHDAY_COUNT_MISMATCH");
+  if(config.data.playoff && days.some(day=>dateOnly(day.start_date)<dateOnly(season.start_date)||dateOnly(day.end_date)>config.data.playoff!.regularDeadline)) throw new SchedulingError("REGULAR_DEADLINE_EXCEEDED");
   if(config.data.scheduling.venueStages.some(s=>!seasonDays.some(d=>d.number===s.fromRound)||!seasonDays.some(d=>d.number===s.toRound))) throw new SchedulingError("INVALID_VENUE_STAGE");
   const breaks=await tx.season_breaks.findMany({where:{season_id:season.id}});
   const venues=await tx.venues.findMany({where:{league_id:season.league_id,is_active:true},include:{venue_availability:true,home_venue_assignments:{where:{season_team_id:{in:teams.map(t=>t.id)}},include:{venue_loans:{select:{status:true,season_id:true,club_id:true,venue_id:true,approved_by:true,approved_at:true}}}}}});

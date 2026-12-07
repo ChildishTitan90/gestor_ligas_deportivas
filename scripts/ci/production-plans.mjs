@@ -32,6 +32,10 @@ export const DISTRIBUTION_PLAN = Object.freeze({
 // Cada migración se revisó con RLS en Supabase y sin acceso de roles de API.
 // El checksum impide que un cambio posterior herede esta autorización.
 export const PRIVATE_TABLE_PLANS = Object.freeze([
+  ['20261206010000_pdgld17_80_player_credentials', '24569a2e414b4927edb6c7f2a03769aa9db63d5404673c68f3d410183e572baa', ['player_credentials']],
+  ['20261129020000_pdgld78_payment_submissions', 'b5c7be5da06e7fb49a60d72a52bba5b0034f36e0442bdf6eee32d203f56b15d7', ['payment_submissions', 'billing_bank_accounts']],
+  ['20261128010000_pdgld33_two_factor', '25ad1c48ce7edb808494ddfa705949cb07867f7acdd97be5bb59b0514059fc5f', ['mfa_factors', 'mfa_recovery_codes']],
+  ['20261128010000_billing_automation', '57943f834d3b1059cc66a2ad0ca2b9b436d15b8fac6c5d1feec2c641fffd7797', ['billing_automation_policies']],
   ['20261119010000_pdgld32_public_recovery_budgets', 'e27ced30438e7471134be4a77456538136323a4c7569958b6b01125e10332a73', ['password_recovery_budgets']],
   ['20261114060000_pdgld141_referee_credentials', 'eb25559ba42a6fa347c9c292ca73999bb67e71d198ad33dff088d086d41c18b9', ['referee_presentation_credentials']],
   ['20261114020000_pdgld141_referee_presentations', '81d8a7c7d2e66c3d3573df6a4246ef5ce96e1c1002fb335f8e0ef6631ca0af2a', ['referee_presentations']],

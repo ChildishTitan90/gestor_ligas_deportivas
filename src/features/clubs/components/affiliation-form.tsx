@@ -2,7 +2,7 @@
 import { DirectSignatureField } from "./direct-signature-field";
 import { UniformKitFields } from "./uniform-kit-fields";
 import { describeKits, uniformKitsSchema } from "../uniform-kits";
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ActionLink } from "@/components/ui/action-link";
 import { focusFormControl } from "@/components/ui/focus-form-control";
 import { ProcessSteps } from "@/components/ui/process-steps";
@@ -15,7 +15,7 @@ import { affiliationSubmissionSchema, type AffiliationSubmission } from "../affi
 import { affiliationFollowUpHref, type AffiliationResult } from "../affiliation-feedback";
 import { submitAffiliationRequest } from "../submit-affiliation.client";
 import { resubmitAffiliationRequest } from "../resubmit-affiliation.client";
-import { useAffiliationLeaveWarning } from "../use-affiliation-leave-warning";
+import { useUnsavedChangesWarning } from "@/lib/use-unsaved-changes-warning";
 import {
   createSignatureUploadTask,
   SignatureUploadClientError,
@@ -106,6 +106,9 @@ function AffiliationFormContent({
   const [review, setReview] = useState<AffiliationFormValues | null>(null);
   const [phase, setPhase] = useState<SubmissionPhase>("editing");
   const [receipt, setReceipt] = useState<AffiliationResult | null>(null);
+  useEffect(() => {
+    if (receipt) receiptHeading.current?.focus();
+  }, [receipt]);
   const [dirty, setDirty] = useState(false);
   const [message, setMessage] = useState("");
   const finished = !!receipt;
@@ -113,7 +116,7 @@ function AffiliationFormContent({
   const followUpHref = submissionContext && affiliationFollowUpHref(submissionContext.clubId, submissionContext.seasonId);
   const confirmedSignatures = affiliationOfficeCodes.filter(office => signatures[office]?.id).length;
   const signaturesUnavailable = !!submissionContext && !submissionContext.storageOrigin && confirmedSignatures !== affiliationOfficeCodes.length;
-  useAffiliationLeaveWarning(finished ? null : phase === "uncertain" || phase === "sending"
+  useUnsavedChangesWarning(finished ? null : phase === "uncertain" || phase === "sending"
     ? "La solicitud puede estar en proceso. Si sales perderás los datos para consultar o reintentar este mismo envío. ¿Salir de la captura?"
     : dirty ? "Los cambios de esta captura solo están en esta pantalla. ¿Salir y descartar los cambios?" : null);
 
@@ -353,7 +356,6 @@ function invalidateSignatureForOfficer(name: string) {
       if (outcome.kind === "confirmed") {
         setReceipt(outcome.result);
         setPhase("editing");
-        requestAnimationFrame(() => receiptHeading.current?.focus());
       } else {
         setMessage(outcome.message);
         setPhase(outcome.kind === "rejected" ? "rejected" : outcome.kind === "unconfirmed" ? "uncertain" : "blocked");

@@ -1,3 +1,5 @@
+import {readMatchCredentialImage} from "../../src/features/match-reports/server/player-credentials";
+import {ensurePlayerCredentialForActor} from "../../src/features/players/server/credential-service";
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -23,8 +25,8 @@ import { PrismaPg } from "@prisma/adapter-pg";
 
 type Fixture = { db: Client; actors: Record<string,string>; people: Record<string,string>; league: string; otherLeague: string; season: string; sc: string; category: string; rule: string; group: string; clubs: string[]; teams: string[]; match: string; presenting: string; scalar: (sql: string, values?: unknown[]) => Promise<string>; runtimeUrl: string; env: Record<string,string|undefined>; runtimePassword: string; serve: boolean };
 export async function runReportAcceptance(f: Fixture) {
-  const { db, actors, people, league, otherLeague, season, sc, category, group, clubs, teams, match, presenting, scalar } = f;
-  Object.assign(process.env,f.env,{DATABASE_URL:f.runtimeUrl});
+  const { db, actors, people, league, otherLeague, season, sc, category, rule, group, clubs, teams, match, presenting, scalar } = f;
+  Object.assign(process.env,f.env);
   const directory = await mkdtemp(join(tmpdir(), "pdgld147-"));
   let app: ReturnType<typeof spawn> | undefined;
   try {
@@ -41,20 +43,31 @@ export async function runReportAcceptance(f: Fixture) {
     await db.query("UPDATE sports_management.referee_assignments SET status='APPROVED',approved_by=$2,approved_at=now(),approved_identity_version=1 WHERE id=$1", [assignment,actors.comision]);
     await db.query("UPDATE sports_management.season_categories SET eligibility_pending=false,player_policy=$2 WHERE id=$1", [sc,JSON.stringify({...syntheticPlayerPolicy(),registrationDays:[1,2,3,4,5,6,7]})]);
     for (const club of clubs.slice(1)) await db.query("INSERT INTO sports_management.club_affiliation_categories(affiliation_id,season_id,category_id,authorized_by,authorized_at) SELECT id,$2,$3,$4,now() FROM sports_management.club_affiliations WHERE club_id=$1 AND season_id=$2", [club,season,category,actors.comision]);
-    async function createSyntheticRoster(browser = false) {
+    const credentialIds=new Map<string,string>();
+    async function createSyntheticRoster(browser = false, final = false) {
       const registrations: string[] = [];
       for (let index = 0; index < 4; index++) {
-        const day = index + (browser ? 5 : 1);
-        const prefix = ["SIAA","SIEA","SIOA","SIOE"][index] + `00010${day}HMNLRRA`;
+        const day = index + (final ? 9 : browser ? 5 : 1);
+        const prefix = ["SIAA","SIEA","SIOA","SIOE"][index] + `0001${String(day).padStart(2,"0")}HMNLRRA`;
         const alphabet="0123456789ABCDEFGHIJKLMNÑOPQRSTUVWXYZ";
         const curp=prefix+(10-[...prefix].reduce((total,char,n)=>total+alphabet.indexOf(char)*(18-n),0)%10)%10;
-        const dob=`2000-01-0${day}`;
-        const name=["Alonso","Brenda","Carlos","Dora"][index] + (browser ? " Navegador" : "");
+        const dob=`2000-01-${String(day).padStart(2,"0")}`;
+        const name=["Alonso","Brenda","Carlos","Dora"][index] + (final ? " Final" : browser ? " Navegador" : "");
         const id = await scalar("INSERT INTO sports_management.people(first_name,paternal_surname,birth_date,curp) VALUES($1,'Sintético',$2,$3) RETURNING id", [name,dob,curp]);
-        const registration = await scalar("INSERT INTO sports_management.player_registrations(person_id,season_id,season_team_id,reference_number,status,jersey_number) VALUES($1,$2,$3,$4,'ACTIVE',$5) RETURNING id", [id,season,teams[index === 1 ? 1 : 0],randomUUID(),index === 0 ? null : index + (browser ? 27 : 7)]);
+        const registration = await scalar("INSERT INTO sports_management.player_registrations(person_id,season_id,season_team_id,reference_number,status,jersey_number) VALUES($1,$2,$3,$4,'ACTIVE',$5) RETURNING id", [id,season,teams[index === 1 ? 1 : 0],randomUUID(),index === 0 ? null : index + (final ? 47 : browser ? 27 : 7)]);
         const raw={curp,firstName:name,paternalSurname:"Sintético",maternalSurname:"",birthDate:dob};
         await db.query("INSERT INTO sports_management.player_curp_checks(operation_key,actor_id,person_id,registration_id,identity_version,fingerprint,status) VALUES($1,$2,$3,$4,1,$5,'PENDING')", [randomUUID(),actors.comision,id,registration,createHash("sha256").update(JSON.stringify([1,raw])).digest("hex")]);
         await db.query("UPDATE sports_management.player_curp_checks SET status='VERIFIED',finished_at=now() WHERE registration_id=$1 AND status='PENDING'",[registration]);
+        const photoBytes=await sharp({create:{width:160,height:200,channels:3,background:'#123b4a'}}).png().toBuffer();
+        const hash=createHash('sha256').update(photoBytes).digest('hex');
+        for(const code of ['CURP','PHOTO']){
+          const key=`player-documents/v1/${league}/${season}/${registration}/${randomUUID()}`;
+          const file=await scalar("INSERT INTO sports_management.files(storage_key,original_name,mime_type,size_bytes,sha256,uploaded_by) VALUES($1,'synthetic.png','image/png',$2,$3,$4) RETURNING id",[key,photoBytes.length,hash,actors.lector]);
+          const doc=await scalar("INSERT INTO sports_management.player_documents(registration_id,document_type_id,file_id,status,reviewed_by) SELECT $1,id,$2,'VALIDATED',$3 FROM sports_management.document_types WHERE code=$4 RETURNING id",[registration,file,actors.lector,code]);
+          await db.query("INSERT INTO sports_management.audit_logs(user_id,action,table_name,entity_id,new_data,reason) VALUES($1,'PLAYER_DOCUMENT_CONFIRMED','player_registrations',$2,$3::jsonb,'Documento sintético de prueba')",[actors.lector,registration,JSON.stringify({documentId:doc,fileId:file,identityVersion:1,replacesDocumentId:null})]);
+        }
+        const generated=await ensurePlayerCredentialForActor(actors.lector,registration,{read:async()=>photoBytes});
+        assert.ok(generated.issued,'Fixture emite mediante el servicio real con transporte sintético');credentialIds.set(registration,generated.documentId!);
         registrations.push(registration);
       }
       return registrations;
@@ -74,6 +87,11 @@ export async function runReportAcceptance(f: Fixture) {
     assert.ok(offlineSnapshot.data.players.every(player=>player.photoUrl===null));
     await assert.rejects(prepareOwnReport(actors.capturistaAjeno,match));
     assert.equal((await prepareOwnReport(actors.capturista,match)).actorId,actors.capturista);
+    const credentialImage=await readMatchCredentialImage(actors.arbitro,match,registrations[0],credentialIds.get(registrations[0])!);
+    assert.equal((await sharp(credentialImage).metadata()).format,'png');
+    await assert.rejects(readMatchCredentialImage(actors.capturistaAjeno,match,registrations[0],credentialIds.get(registrations[0])!));
+    await assert.rejects(readMatchCredentialImage(actors.arbitro,match,registrations[0],randomUUID()));
+
     assert.ok(page.players.some(p=>p.id===registrations[0]&&p.eligible), JSON.stringify(page.players.map(p=>({id:p.id,blockers:p.blockers}))));
     assert.equal(page.players.find(p=>p.id===registrations[2])!.eligible,false);
     await assert.rejects(getReportPage(actors.capturistaAjeno,match));
@@ -84,7 +102,7 @@ export async function runReportAcceptance(f: Fixture) {
     const removedRoles=(await db.query("DELETE FROM sports_management.user_roles WHERE user_id=$1 RETURNING *",[actors.capturista])).rows;
     try{await assert.rejects(getReportPage(actors.capturista,match),{code:"FORBIDDEN"});assert.deepEqual(await getCaptureMatches(actors.capturista),[]);}
     finally{for(const role of removedRoles)await db.query("INSERT INTO sports_management.user_roles SELECT * FROM json_populate_record(NULL::sports_management.user_roles,$1::json)",[JSON.stringify(role)]);}
-    const draft: ReportDraft={lineups:[registrations[0],registrations[1],registrations[3]].map((id,index)=>({playerId:id,teamId:teams[index === 1 ? 1 : 0],selected:true,starter:index<2,matchJersey:index+17,periods:[{periodNumber:1,entryMinute:0,exitMinute:null}]})),captains:{[teams[0]]:registrations[0],[teams[1]]:registrations[1]},events:[{id:randomUUID(),typeCode:"GOAL",teamId:teams[0],playerId:registrations[0],outgoingPlayerId:null,periodNumber:null,minute:null,description:"Gol sintético sin minuto"},{id:randomUUID(),typeCode:"SUBSTITUTION",teamId:teams[0],playerId:registrations[3],outgoingPlayerId:registrations[0],periodNumber:1,minute:12,replacementCaptainId:registrations[3],description:"Cambio sintético"}],score:{home:1,away:0},remarks:"Prueba sintética de cédula",incidents:"",signatures:{}};
+    const draft: ReportDraft={lineups:[registrations[0],registrations[1],registrations[3]].map((id,index)=>({playerId:id,identityCredentialId:credentialIds.get(id),teamId:teams[index === 1 ? 1 : 0],selected:true,starter:index<2,matchJersey:index+17,periods:[{periodNumber:1,entryMinute:0,exitMinute:null}]})),captains:{[teams[0]]:registrations[0],[teams[1]]:registrations[1]},events:[{id:randomUUID(),typeCode:"GOAL",teamId:teams[0],playerId:registrations[0],outgoingPlayerId:null,periodNumber:null,minute:null,description:"Gol sintético sin minuto"},{id:randomUUID(),typeCode:"SUBSTITUTION",teamId:teams[0],playerId:registrations[3],outgoingPlayerId:registrations[0],periodNumber:1,minute:12,replacementCaptainId:registrations[3],description:"Cambio sintético"}],score:{home:1,away:0},remarks:"Prueba sintética de cédula",incidents:"",signatures:{}};
     draft.tactics=Object.fromEntries(teams.slice(0,2).map((teamId,index)=>[teamId,{formation:"4-2-3-1" as const,slots:formationSlots("4-2-3-1").map((slot,n)=>({...slot,playerId:n===0?registrations[index]:null})),kitSource:"custom" as const,kit:structuredClone(defaultUniformKits.home)}]));
     draft.events.push({id:randomUUID(),typeCode:"INJURY",teamId:teams[0],playerId:registrations[0],outgoingPlayerId:null,periodNumber:1,minute:8,second:12,description:"Lesión sintética; no sustituye automáticamente"});
     const command=(expectedReportVersion:number):ReportCommand=>({formatVersion:1,operationId:randomUUID(),matchId:match,kind:"save",expectedMatchVersion:page.match.version,expectedReportVersion,draft:structuredClone(draft)});
@@ -93,30 +111,37 @@ export async function runReportAcceptance(f: Fixture) {
     await db.query("UPDATE sports_management.matches SET status_id=sports_management.get_match_status_id('CONFIRMED') WHERE id=$1",[match]);
     assert.equal((await getReportPage(actors.arbitro,match)).match.status.captureAllowed,true);
     await assert.rejects(mutateReport(actors.capturista,command(0)),/PREMATCH_LINEUPS_ONLY/);
+    const beforeCredentialRejection=(await db.query('SELECT id,version,status,draft_data FROM sports_management.match_reports WHERE match_id=$1',[match])).rows;
+    for(const transport of ['online','sync'] as const)for(const credentialId of [undefined,randomUUID()]){
+      const invalid=command(0);invalid.kind='lock-lineups';invalid.draft.events=[];invalid.draft.score={home:null,away:null};
+      invalid.draft.lineups.forEach(row=>{row.periods=[];row.identityCredentialId=credentialId;});
+      await assert.rejects(mutateReport(actors.capturista,invalid,transport),{code:'PLAYER_CREDENTIAL_CONFIRMATION_REQUIRED'});
+    }
+    assert.deepEqual((await db.query('SELECT id,version,status,draft_data FROM sports_management.match_reports WHERE match_id=$1',[match])).rows,beforeCredentialRejection,'Una credencial sin confirmar o de otra versión no deja escritura parcial al sellar ni sincronizar');
     await db.query("INSERT INTO sports_management.user_roles(user_id,role_id,league_id) SELECT $1,id,$2 FROM sports_management.roles WHERE code='DISCIPLINARY_BOARD'",[actors.comision,league]);
     await assert.rejects(getPrisma().$transaction(async tx=>{
       await tx.$queryRaw`SELECT set_config('app.user_id',${actors.comision},true),set_config('app.reason','Preparar prueba de revisión',true)`;
-      await tx.matches.update({where:{id:match},data:{status_id:(await tx.match_statuses.findUniqueOrThrow({where:{code:"SUSPENDED"}})).id}});
+      await tx.matches.update({where:{id:match},data:{status_id:(await tx.match_statuses.findUniqueOrThrow({where:{code:"SUSPENDED"}})).id},select:{id:true}});
       const {transitionMatchInTransaction}=await import("../../src/features/matches/server/transition");
-      const current=await tx.matches.findUniqueOrThrow({where:{id:match}});
+      const current=await tx.matches.findUniqueOrThrow({where:{id:match},select:{version:true}});
       const input={matchId:match,operationId:randomUUID(),expectedVersion:current.version,toStatus:"UNDER_REVIEW",reason:"Revisar incidencia del partido"};
       await assert.rejects(transitionMatchInTransaction(tx,actors.capturista,input),{code:"FORBIDDEN"});
       const result=await transitionMatchInTransaction(tx,actors.comision,input);
       assert.equal(result.replayed,false);
       assert.equal((await transitionMatchInTransaction(tx,actors.comision,input)).replayed,true);
       assert.equal((await tx.$queryRaw<{match_id:string}[]>`SELECT match_id FROM sports_management.venue_reservations WHERE match_id=${match}::uuid`).length,0);
-      await tx.matches.update({where:{id:match},data:{version:{increment:1}}});
+      await tx.matches.update({where:{id:match},data:{version:{increment:1}},select:{id:true}});
       assert.equal((await tx.$queryRaw<{match_id:string}[]>`SELECT match_id FROM sports_management.venue_reservations WHERE match_id=${match}::uuid`).length,0);
       assert.equal(await tx.match_status_history.count({where:{id:input.operationId}}),1);
-      const report=await tx.match_reports.create({data:{match_id:match,client_id:randomUUID(),captured_by:actors.capturista,source:"MOBILE"}});
+      const report=await tx.match_reports.create({data:{match_id:match,client_id:randomUUID(),captured_by:actors.capturista,source:"MOBILE"},select:{id:true}});
       const {cancelReviewedMatchInTransaction}=await import("../../src/features/matches/server/resolve-review");
-      const fresh=await tx.matches.findUniqueOrThrow({where:{id:match}});
+      const fresh=await tx.matches.findUniqueOrThrow({where:{id:match},select:{version:true}});
       const cancel={matchId:match,operationId:randomUUID(),expectedVersion:fresh.version,toStatus:"CANCELED",reason:"Cancelación resuelta por comisión"};
       await assert.rejects(cancelReviewedMatchInTransaction(tx,actors.capturista,cancel),{code:"FORBIDDEN"});
       assert.equal((await cancelReviewedMatchInTransaction(tx,actors.comision,cancel)).replayed,false);
       assert.equal((await cancelReviewedMatchInTransaction(tx,actors.comision,cancel)).replayed,true);
-      assert.equal((await tx.matches.findUniqueOrThrow({where:{id:match},include:{match_statuses:true}})).match_statuses.code,"CANCELED");
-      assert.ok(await tx.match_reports.findUnique({where:{id:report.id}}));
+      assert.equal((await tx.matches.findUniqueOrThrow({where:{id:match},select:{match_statuses:{select:{code:true}}}})).match_statuses.code,"CANCELED");
+      assert.ok(await tx.match_reports.findUnique({where:{id:report.id},select:{id:true}}));
       assert.equal(await tx.match_results.count({where:{match_id:match}}),0);
       throw Error("REVIEW_ROLLBACK");
     },{timeout:30000}),/REVIEW_ROLLBACK/);
@@ -130,14 +155,14 @@ export async function runReportAcceptance(f: Fixture) {
         assert.equal(ack.status,"DRAFT");
         assert.equal(ack.matchVersion,page.match.version+1);
         assert.deepEqual(await prepareLineups(tx,actor,absence),ack);
-        const stored=await tx.match_reports.findUniqueOrThrow({where:{id:ack.reportId}});
+        const stored=await tx.match_reports.findUniqueOrThrow({where:{id:ack.reportId},select:{draft_data:true}});
         assert.equal((stored.draft_data as {draft:{noShow:{absent:string}}}).draft.noShow.absent,absent);
         const presentation=(stored.draft_data as {presentation:{report:{noShow:{absent:string}};match:{status:{captureAllowed:boolean}}}}).presentation;
         assert.equal(presentation.report.noShow.absent,absent);
         assert.equal(presentation.match.status.captureAllowed,false);
         assert.equal(await tx.match_results.count({where:{match_id:match}}),0);
         assert.equal(await tx.match_status_history.count({where:{id:absence.operationId}}),1);
-        assert.equal((await tx.matches.findUniqueOrThrow({where:{id:match},include:{match_statuses:true}})).match_statuses.code,"NO_SHOW");
+        assert.equal((await tx.matches.findUniqueOrThrow({where:{id:match},select:{match_statuses:{select:{code:true}}}})).match_statuses.code,"NO_SHOW");
         if(absent==="BOTH") {
           const {rescheduleAbsentMatchInTransaction}=await import("../../src/features/matches/server/reschedule");
           const original=await tx.matches.findUniqueOrThrow({where:{id:match},select:{venue_id:true}});
@@ -147,7 +172,7 @@ export async function runReportAcceptance(f: Fixture) {
           await assert.rejects(rescheduleAbsentMatchInTransaction(tx,actors.programador,{...move,expectedVersion:999}),/STALE_MATCH/);
           await assert.rejects(rescheduleAbsentMatchInTransaction(tx,actors.programador,move),/REFEREE_REASSIGN_REQUIRED/);
           const {mutateRefereeingInTransaction}=await import("../../src/features/referees/server/service");
-          const currentAssignment=await tx.referee_assignments.findUniqueOrThrow({where:{id:assignment}});
+          const currentAssignment=await tx.referee_assignments.findUniqueOrThrow({where:{id:assignment},select:{version:true}});
           const revoke={kind:"revoke",leagueId:league,seasonId:season,operationKey:randomUUID(),reason:"Reprogramación por ausencia de ambos equipos",assignmentId:assignment,expectedVersion:currentAssignment.version,expectedMatchVersion:ack.matchVersion};
           await assert.rejects(mutateRefereeingInTransaction(tx,actors.capturistaAjeno,revoke));
           await mutateRefereeingInTransaction(tx,actors.comision,revoke);
@@ -155,10 +180,10 @@ export async function runReportAcceptance(f: Fixture) {
           const moved=await rescheduleAbsentMatchInTransaction(tx,actors.programador,move);
           assert.equal(moved.appliedVersion,ack.matchVersion+1);
           assert.equal((await rescheduleAbsentMatchInTransaction(tx,actors.programador,move)).replayed,true);
-          const updated=await tx.matches.findUniqueOrThrow({where:{id:match},include:{match_statuses:true}});
+          const updated=await tx.matches.findUniqueOrThrow({where:{id:match},select:{starts_at:true,match_statuses:{select:{code:true}}}});
           assert.equal(updated.match_statuses.code,"RESCHEDULED");
           assert.equal(updated.starts_at?.toISOString(),"2026-12-05T18:00:00.000Z");
-          const reset=await tx.match_reports.findUniqueOrThrow({where:{id:ack.reportId}});
+          const reset=await tx.match_reports.findUniqueOrThrow({where:{id:ack.reportId},select:{version:true,draft_data:true}});
           assert.equal(reset.version,ack.reportVersion+1);
           assert.equal((reset.draft_data as {draft:{noShow?:unknown}}).draft.noShow,undefined);
           assert.equal(await tx.match_status_history.count({where:{id:move.operationId}}),1);
@@ -182,19 +207,33 @@ export async function runReportAcceptance(f: Fixture) {
     const admin=new PrismaClient({adapter:new PrismaPg({connectionString:f.env.DATABASE_URL!})});
     try {
       const {confirmNoShowInTransaction}=await import("../../src/features/matches/server/confirm-no-show");
-      for (const absent of ['HOME','AWAY'] as const) {
+      for (const absent of ['HOME','AWAY'] as const) for (const playoff of [false,true]) {
       await assert.rejects(admin.$transaction(async tx=>{
         await tx.$queryRaw`SELECT set_config('app.user_id',${actors.comision},true),set_config('app.reason','Prueba de cierre por incomparecencia',true)`;
         const rules=await tx.$queryRaw<{id:string}[]>`INSERT INTO sports_management.competition_rules(season_id,version_number) SELECT ${season}::uuid,coalesce(max(version_number),0)+1 FROM sports_management.competition_rules WHERE season_id=${season}::uuid RETURNING id`;
         const rule=rules[0].id;
         for(const [key,value] of Object.entries({points:{win:3,draw:1,loss:0},tieBreakers:['GOAL_DIFFERENCE','GOALS_FOR']}))
           await tx.$executeRaw`INSERT INTO sports_management.competition_rule_parameters(competition_rule_id,parameter_key,parameter_value,validated_by,requires_validation) VALUES(${rule}::uuid,${key},${JSON.stringify(value)}::jsonb,${actors.comision}::uuid,false)`;
+        if(playoff) {
+          const calendar={playoff:{regularDeadline:'2026-12-01',format:{quarterfinals:'SINGLE',semifinals:'SINGLE',final:'SINGLE'},preliminaryTiebreaker:'PENALTIES'}};
+          await tx.$executeRaw`INSERT INTO sports_management.competition_rule_parameters(competition_rule_id,parameter_key,parameter_value,validated_by,requires_validation) VALUES(${rule}::uuid,'calendar',${JSON.stringify(calendar)}::jsonb,${actors.comision}::uuid,false)`;
+        }
         await tx.$executeRaw`UPDATE sports_management.competition_rules SET status='APPROVED',approved_by=${actors.comision}::uuid,approved_at=now() WHERE id=${rule}::uuid`;
         await tx.$executeRaw`UPDATE sports_management.season_categories SET competition_rule_id=${rule}::uuid WHERE id=${sc}::uuid`;
         const noShow=await tx.match_statuses.findUniqueOrThrow({where:{code:'NO_SHOW'}});
         const updated=await tx.matches.update({where:{id:match},data:{status_id:noShow.id,version:{increment:1}}});
         const draft={...unauthorized.draft,noShow:{absent,notes:"Equipo ausente en prueba"}};
         const recorded=await tx.match_reports.create({data:{match_id:match,client_id:randomUUID(),captured_by:actors.capturista,source:'MOBILE',draft_data:{draft}}});
+        let nextBracket:string|undefined, sourceBracket:string|undefined;
+        if(playoff) {
+          const qualifiers=[...teams.slice(0,2),...Array.from({length:6},()=>randomUUID())].map((teamId,i)=>({teamId,rank:i+1}));
+          const stage=await tx.competition_stages.create({data:{season_id:season,season_category_id:sc,competition_rule_id:rule,name:'Liguilla incomparecencia sintética',sort_order:987,format:{kind:'PLAYOFF_8',qualifiers}}});
+          const next=await tx.brackets.create({data:{stage_id:stage.id,season_id:season,number:5}});nextBracket=next.id;
+          const bracket=await tx.brackets.create({data:{stage_id:stage.id,season_id:season,number:1,team_a_id:teams[0],team_b_id:teams[1],next_bracket_id:next.id,next_slot:1}});sourceBracket=bracket.id;
+          await tx.matches.update({where:{id:match},data:{stage_id:stage.id}});
+          await tx.bracket_matches.create({data:{bracket_id:bracket.id,match_id:match,leg_number:1}});
+        }
+        const beforeStandings=await tx.standing_versions.count({where:{group_id:group}});
         const input={matchId:match,reportId:recorded.id,operationId:randomUUID(),expectedMatchVersion:updated.version,expectedReportVersion:recorded.version};
         // From here the real closure runs under the same restricted DB role as Preview.
         await tx.$executeRawUnsafe('SET LOCAL ROLE gestor_ligas_preview');
@@ -208,11 +247,18 @@ export async function runReportAcceptance(f: Fixture) {
         const official=await tx.match_results.findUniqueOrThrow({where:{match_id:match},select:{source:true,offending_team_id:true,home_score:true,away_score:true}});
         assert.equal(official.source,"DEFAULT");assert.equal(official.offending_team_id,teams[absent==='HOME'?0:1]);
         assert.equal(official.home_score,absent==='HOME'?0:1);assert.equal(official.away_score,absent==='HOME'?1:0);
-        assert.equal((await tx.match_reports.findUniqueOrThrow({where:{id:recorded.id}})).status,"CONFIRMED");
-        assert.equal((await tx.matches.findUniqueOrThrow({where:{id:match},include:{match_statuses:true}})).match_statuses.code,"FINISHED");
-        const standing=await tx.$queryRaw<{season_team_id:string;points:number;score_for:number}[]>`SELECT e.season_team_id,e.points::int AS points,e.score_for FROM sports_management.standing_entries e JOIN sports_management.standing_versions v ON v.id=e.standing_version_id WHERE v.group_id=${group}::uuid`;
-        assert.ok(standing.some(row=>row.season_team_id===teams[absent==='HOME'?0:1]&&row.points===0&&row.score_for===0));
-        assert.ok(standing.some(row=>row.season_team_id===teams[absent==='HOME'?1:0]&&row.points===3&&row.score_for===1));
+        assert.equal((await tx.match_reports.findUniqueOrThrow({where:{id:recorded.id},select:{status:true}})).status,"CONFIRMED");
+        assert.equal((await tx.matches.findUniqueOrThrow({where:{id:match},select:{match_statuses:{select:{code:true}}}})).match_statuses.code,"FINISHED");
+        if(playoff) {
+          const winner=teams[absent==='HOME'?1:0];
+          assert.equal((await tx.brackets.findUniqueOrThrow({where:{id:sourceBracket!},select:{winner_id:true}})).winner_id,winner);
+          assert.equal((await tx.brackets.findUniqueOrThrow({where:{id:nextBracket!},select:{team_a_id:true}})).team_a_id,winner);
+          assert.equal(await tx.standing_versions.count({where:{group_id:group}}),beforeStandings);
+        } else {
+          const standing=await tx.$queryRaw<{season_team_id:string;points:number;score_for:number}[]>`SELECT e.season_team_id,e.points::int AS points,e.score_for FROM sports_management.standing_entries e JOIN sports_management.standing_versions v ON v.id=e.standing_version_id WHERE v.group_id=${group}::uuid`;
+          assert.ok(standing.some(row=>row.season_team_id===teams[absent==='HOME'?0:1]&&row.points===0&&row.score_for===0));
+          assert.ok(standing.some(row=>row.season_team_id===teams[absent==='HOME'?1:0]&&row.points===3&&row.score_for===1));
+        }
         throw Error("NO_SHOW_CONFIRM_ROLLBACK");
       },{timeout:30000,isolationLevel:'Serializable'}),/NO_SHOW_CONFIRM_ROLLBACK/);
       }
@@ -226,12 +272,12 @@ export async function runReportAcceptance(f: Fixture) {
     try {
       await assert.rejects(getPrisma().$transaction(async tx=>{
         await tx.$queryRaw`SELECT set_config('app.user_id',${actors.capturista},true),set_config('app.reason','Prueba sintética de expedientes',true)`;
-        const report=await tx.match_reports.create({data:{match_id:match,client_id:randomUUID(),captured_by:actors.capturista,source:"MOBILE"}});
+        const report=await tx.match_reports.create({data:{match_id:match,client_id:randomUUID(),captured_by:actors.capturista,source:"MOBILE"},select:{id:true}});
         const sport=await tx.seasons.findUniqueOrThrow({where:{id:season},select:{sport_id:true}});
-        const types=await tx.event_types.findMany({where:{sport_id:sport.sport_id,code:{in:["CAUTION","SENDING_OFF","SERIOUS_INCIDENT"]}}});
+        const types=await tx.event_types.findMany({where:{sport_id:sport.sport_id,code:{in:["CAUTION","SENDING_OFF","SERIOUS_INCIDENT"]}},select:{id:true,code:true}});
         for(const [i,code] of ["CAUTION","CAUTION","SENDING_OFF","SERIOUS_INCIDENT"].entries()) {
           const type=types.find(item=>item.code===code);assert.ok(type);
-          await tx.match_events.create({data:{id:caseEventIds[i],match_report_id:report.id,event_type_id:type.id,description:code==="SERIOUS_INCIDENT"?"Incidente sintético":""}});
+          await tx.match_events.create({data:{id:caseEventIds[i],match_report_id:report.id,event_type_id:type.id,description:code==="SERIOUS_INCIDENT"?"Incidente sintético":""},select:{id:true}});
         }
         const context={actorId:actors.capturista,matchId:match,reportId:report.id,operationId:randomUUID(),expectedMatchVersion:1,homeScore:0,awayScore:0,eventIds:caseEventIds,dismissals:[{eventId:caseEventIds[1],playerId:registrations[0],teamId:teams[0],reason:"SECOND_CAUTION" as const},{eventId:caseEventIds[2],playerId:registrations[1],teamId:teams[1],reason:"DIRECT_RED" as const}]};
         await openIncidentCases(tx,context);await openIncidentCases(tx,context);
@@ -259,7 +305,7 @@ export async function runReportAcceptance(f: Fixture) {
       const clock = structuredClone(started.clock!);
       clock.phaseStartedAt = new Date(Date.now() - 48 * 60_000).toISOString();
       clock.boundaries!.firstStartedAt = clock.phaseStartedAt;
-      await tx.match_reports.update({ where: { id: started.reportId }, data: { draft_data: { formatVersion: 1, draft: own.draft, clock } } });
+      await tx.match_reports.update({ where: { id: started.reportId }, data: { draft_data: { formatVersion: 1, draft: own.draft, clock } }, select: { id: true } });
       const entered = next(started.reportVersion); entered.kind = "save";
       entered.draft.events = [{ id: randomUUID(), typeCode: "SUBSTITUTION", teamId: teams[0],
         playerId: registrations[3], outgoingPlayerId: registrations[0], replacementCaptainId: registrations[3],
@@ -276,7 +322,7 @@ export async function runReportAcceptance(f: Fixture) {
       assert.deepEqual(await period(), { entry_minute: 20, exit_minute: 48 });
       assert.deepEqual(await prepareLineups(tx, actors.capturista, end), rest, "Reintento idempotente");
       // Nueva lectura del borrador persistido y nuevo guardado durante el descanso.
-      const reopened = await tx.match_reports.findUniqueOrThrow({ where: { id: rest.reportId } });
+      const reopened = await tx.match_reports.findUniqueOrThrow({ where: { id: rest.reportId }, select: { draft_data: true } });
       const stored = reopened.draft_data as unknown as { draft: ReportDraft };
       const again = { ...next(rest.reportVersion), kind: "save" as const, draft: stored.draft };
       await prepareLineups(tx, actors.capturista, again);
@@ -287,24 +333,34 @@ export async function runReportAcceptance(f: Fixture) {
     }, { timeout: 30000 }), /SUBSTITUTE_HALF_ROLLBACK/);
     console.log("PDGLD-16 suplente: entrada 20, salida real 48, guardado y relectura, sin segundo periodo; replay: OK");
     // Cédula actual + reserva del día siguiente. Ninguna marca futura inventada.
-    await db.query("INSERT INTO sports_management.venue_availability(venue_id,starts_at,ends_at,type) SELECT venue_id,starts_at+interval '1 day',ends_at+interval '1 day','AVAILABLE' FROM sports_management.venue_availability WHERE venue_id=(SELECT venue_id FROM sports_management.matches WHERE id=$1)",[match]);
-    const futureMatch=await scalar("INSERT INTO sports_management.matches(season_id,group_id,matchday_id,number,home_team_id,away_team_id,venue_id,starts_at,ends_at,reserved_until,status_id) SELECT season_id,group_id,matchday_id,'FUTURE-16',home_team_id,away_team_id,venue_id,starts_at+interval '1 day',ends_at+interval '1 day',reserved_until+interval '1 day',sports_management.get_match_status_id('CONFIRMED') FROM sports_management.matches WHERE id=$1 RETURNING id",[match]);
+    // El reloj usa la hora real del CI: la reserva debe quedar después de él,
+    // aunque el partido base tenga una fecha sintética fija.
+    await db.query("INSERT INTO sports_management.venue_availability(venue_id,starts_at,ends_at,type) SELECT venue_id,starts_at + (date_trunc('day',now()) - date_trunc('day',starts_at)) + interval '1 day',ends_at + (date_trunc('day',now()) - date_trunc('day',starts_at)) + interval '1 day','AVAILABLE' FROM sports_management.venue_availability WHERE venue_id=(SELECT venue_id FROM sports_management.matches WHERE id=$1)",[match]);
+    const futureMatch=await scalar("INSERT INTO sports_management.matches(season_id,group_id,matchday_id,number,home_team_id,away_team_id,venue_id,starts_at,ends_at,reserved_until,status_id) SELECT season_id,group_id,matchday_id,'FUTURE-16',home_team_id,away_team_id,venue_id,starts_at + (date_trunc('day',now()) - date_trunc('day',starts_at)) + interval '1 day',ends_at + (date_trunc('day',now()) - date_trunc('day',starts_at)) + interval '1 day',reserved_until + (date_trunc('day',now()) - date_trunc('day',starts_at)) + interval '1 day',sports_management.get_match_status_id('CONFIRMED') FROM sports_management.matches WHERE id=$1 RETURNING id",[match]);
+    const freshPrematch=(reserveFirstHalf=false)=>{const value=command(0);value.kind="lock-lineups";value.draft.events=[];
+      value.draft.score={home:null,away:null};value.draft.lineups.forEach(row=>{row.periods=[];delete row.participationHalf;});
+      if(reserveFirstHalf)value.draft.lineups[0].participationHalf=1;
+      return value;};
     await assert.rejects(getPrisma().$transaction(async tx=>{
-      const future=await tx.matches.findUniqueOrThrow({where:{id:futureMatch}});
-      const reserve={...structuredClone(pre),kind:"save" as const,operationId:randomUUID(),matchId:future.id,expectedMatchVersion:future.version};
+      const future=await tx.matches.findUniqueOrThrow({where:{id:futureMatch},select:{id:true,version:true}});
+      const reserve={...freshPrematch(),kind:"save" as const,operationId:randomUUID(),matchId:future.id,expectedMatchVersion:future.version};
       const reserved=await prepareLineups(tx,actors.capturista,reserve);
-      const own=structuredClone(pre);own.operationId=randomUUID();own.draft.lineups[0].participationHalf=1;
+      const own=freshPrematch(true);
       const sealed=await prepareLineups(tx,actors.capturista,own);
-      const start={...own,kind:"clock" as const,operationId:randomUUID(),expectedReportVersion:sealed.reportVersion,clockAction:{type:"start" as const,halfMinutes:40,breakMinutes:10}};
+      const start={...freshPrematch(true),kind:"clock" as const,operationId:randomUUID(),expectedReportVersion:sealed.reportVersion,clockAction:{type:"start" as const,halfMinutes:40,breakMinutes:10}};
       const started=await prepareLineups(tx,actors.capturista,start);
       assert.equal(started.clock?.phase,"FIRST_HALF");assert.ok(started.clock?.boundaries?.firstStartedAt);
       assert.equal(started.clock?.boundaries?.firstEndedAt,undefined);
       assert.deepEqual(await prepareLineups(tx,actors.capturista,start),started);
-      assert.equal((await tx.matches.findUniqueOrThrow({where:{id:match},include:{match_statuses:true}})).match_statuses.code,"IN_PROGRESS");
-      const reopened=await tx.match_reports.findUniqueOrThrow({where:{id:started.reportId}});
+      // La participación empieza después de que el servidor registra la marca del reloj.
+      const participating={...freshPrematch(true),kind:"save" as const,operationId:randomUUID(),
+        expectedMatchVersion:started.matchVersion,expectedReportVersion:started.reportVersion};
+      await prepareLineups(tx,actors.capturista,participating);
+      assert.equal((await tx.matches.findUniqueOrThrow({where:{id:match},select:{match_statuses:{select:{code:true}}}})).match_statuses.code,"IN_PROGRESS");
+      const reopened=await tx.match_reports.findUniqueOrThrow({where:{id:started.reportId},select:{draft_data:true}});
       assert.equal((reopened.draft_data as {clock:{phase:string}}).clock.phase,"FIRST_HALF");
       assert.equal(await tx.player_period_participations.count({where:{lineups:{match_report_id:started.reportId},period_number:1,entry_minute:0,exit_minute:null}}),1);
-      const pending=await tx.match_reports.findUniqueOrThrow({where:{id:reserved.reportId}});
+      const pending=await tx.match_reports.findUniqueOrThrow({where:{id:reserved.reportId},select:{draft_data:true}});
       assert.equal((pending.draft_data as {clock?:unknown}).clock,undefined);
       assert.equal(await tx.lineups.count({where:{match_report_id:reserved.reportId}}),reserve.draft.lineups.length);
       assert.equal(await tx.player_period_participations.count({where:{lineups:{match_report_id:reserved.reportId}}}),0);
@@ -372,6 +428,54 @@ export async function runReportAcceptance(f: Fixture) {
       const ended=await clockMutation(tx,actors.capturista,{...afterChange(7),kind:"clock",clockAction:{type:"end-half"}});assert.equal(ended.clock?.phase,"ENDED");
       throw Error("CLOCK_TEST_ROLLBACK");
     },{timeout:30000}),/CLOCK_TEST_ROLLBACK/);
+
+    // Prórroga de liguilla a través del servicio real de cédula, con RLS activo.
+    // La preparación de la llave y el reglamento se revierte al terminar el caso.
+    const calendarRow=(await db.query("SELECT parameter_value FROM sports_management.competition_rule_parameters WHERE competition_rule_id=$1 AND parameter_key='calendar'",[rule])).rows[0];
+    const playoffCalendar={...calendarRow.parameter_value,playoff:{regularDeadline:'2026-12-04',dates:['2026-12-05','2026-12-06','2026-12-07'],format:{quarterfinals:'SINGLE',semifinals:'SINGLE',final:'SINGLE'},preliminaryTiebreaker:'EXTRA_TIME_PENALTIES'}};
+    const extraRule=await scalar('INSERT INTO sports_management.competition_rules(season_id,version_number) SELECT $1,coalesce(max(version_number),0)+1 FROM sports_management.competition_rules WHERE season_id=$1 RETURNING id',[season]);
+    await db.query("INSERT INTO sports_management.competition_rule_parameters(competition_rule_id,parameter_key,parameter_value,validated_by,requires_validation) VALUES($1,'calendar',$2,$3,false)",[extraRule,JSON.stringify(playoffCalendar),actors.comision]);
+    await db.query("UPDATE sports_management.competition_rules SET status='APPROVED',approved_by=$2,approved_at=now() WHERE id=$1",[extraRule,actors.comision]);
+    const extraStage=await scalar("INSERT INTO sports_management.competition_stages(season_id,season_category_id,competition_rule_id,name,sort_order,format) VALUES($1,$2,$3,'Liguilla de reloj',99,$4) RETURNING id",[season,sc,extraRule,JSON.stringify({kind:'PLAYOFF_8',thirdPlace:true})]);
+    const extraBracket=await scalar('INSERT INTO sports_management.brackets(stage_id,season_id,number,team_a_id,team_b_id) VALUES($1,$2,7,$3,$4) RETURNING id',[extraStage,season,teams[0],teams[1]]);
+    await db.query('INSERT INTO sports_management.bracket_matches(bracket_id,match_id,leg_number) VALUES($1,$2,1)',[extraBracket,match]);
+    await db.query('UPDATE sports_management.matches SET stage_id=$2 WHERE id=$1',[match,extraStage]);
+    try {
+      await assert.rejects(getPrisma().$transaction(async tx=>{
+        const tieDraft=structuredClone(draft);
+        tieDraft.events.push({id:randomUUID(),typeCode:'OWN_GOAL',teamId:teams[0],playerId:registrations[0],outgoingPlayerId:null,periodNumber:1,minute:5,description:'Autogol para empatar la final'});
+        tieDraft.score.away=1;
+        const saved=await clockMutation(tx,actors.capturista,{...command(1),draft:tieDraft});
+        let reportVersion=saved.reportVersion, matchVersion=saved.matchVersion;
+        const now=Date.now();
+        const clockAction=async(action:ReportCommand['clockAction'],minutesAgo:number)=>{
+          const ack=await clockMutation(tx,actors.capturista,{...command(reportVersion),kind:'clock',draft:tieDraft,expectedMatchVersion:matchVersion,clockAction:action,operationId:randomUUID()},'live',now-minutesAgo*60000);
+          reportVersion=ack.reportVersion;matchVersion=ack.matchVersion;return ack;
+        };
+        await clockAction({type:'start',halfMinutes:45,breakMinutes:15},90);
+        await clockAction({type:'end-half'},85);
+        await clockAction({type:'start-second'},84);
+        const regular=await clockAction({type:'end-half'},83);
+        assert.equal(regular.clock?.phase,'ENDED');
+        assert.equal(regular.extraTimeRequired,true);
+        await assert.rejects(clockMutation(tx,actors.capturista,{...command(reportVersion),kind:'confirm',draft:tieDraft,expectedMatchVersion:matchVersion}),/PLAYOFF_EXTRA_TIME_REQUIRED/);
+        const extra=await clockAction({type:'start-extra'},40);
+        assert.equal(extra.clock?.phase,'EXTRA_FIRST');
+        await clockAction({type:'end-half'},25);
+        await clockAction({type:'start-extra-second'},24);
+        const finished=await clockAction({type:'end-half'},9);
+        assert.equal(finished.clock?.phase,'EXTRA_ENDED');
+        assert.equal(finished.clock?.boundarySources?.extraSecondEndedAt,'server');
+        await assert.rejects(clockMutation(tx,actors.capturista,{...command(reportVersion),kind:'confirm',draft:tieDraft,expectedMatchVersion:matchVersion}),/INCOMPLETE_REPORT/);
+        throw Error('PLAYOFF_EXTRA_CLOCK_ROLLBACK');
+      },{timeout:60000}),/PLAYOFF_EXTRA_CLOCK_ROLLBACK/);
+    } finally {
+      await db.query('UPDATE sports_management.matches SET stage_id=NULL WHERE id=$1',[match]);
+      await db.query('DELETE FROM sports_management.bracket_matches WHERE bracket_id=$1',[extraBracket]);
+      await db.query('DELETE FROM sports_management.brackets WHERE id=$1',[extraBracket]);
+      await db.query('DELETE FROM sports_management.competition_stages WHERE id=$1',[extraStage]);
+    }
+    console.log('Cédula de liguilla: empate regular bloquea confirmación; dos tiempos extra quedan registrados en PostgreSQL y RLS.');
 
     assert.equal((await getReportPage(actors.arbitro,match)).report.tactics![teams[0]].formation,"4-2-3-1");
     const times=(await db.query("SELECT l.registration_id,p.entry_minute,p.exit_minute FROM sports_management.lineups l JOIN sports_management.player_period_participations p ON p.lineup_id=l.id WHERE l.match_report_id=$1",[receipt.reportId])).rows;
@@ -514,6 +618,16 @@ export async function runReportAcceptance(f: Fixture) {
       const reconstructed=prepareReportAttempt(normalPage,{id:randomUUID(),kind:'confirm',expectedReportVersion:normalPage.report.version,expectedMatchVersion:normalPage.match.version,snapshot:normalPage.report}).command.draft;
       const original=(await db.query('SELECT draft_data FROM sports_management.match_reports WHERE match_id=$1',[match])).rows[0].draft_data.draft;
       for(const key of Object.keys(original)) assert.deepEqual(reconstructed[key as keyof typeof reconstructed],original[key],`La reapertura cambió el campo ${key}`);
+      // La versión pública ya aprobada permite cronología provisional, pero oculta la cancha.
+      // La app usa gestor_ligas_preview con RLS para guardar y confirmar esta cédula.
+      const scheduleSource={matchVersion:normalPage.match.version,proposalId:randomUUID(),proposalVersion:1};
+      await db.query("SELECT set_config('app.user_id',$1,false),set_config('app.reason','Preparar programación pública de aceptación',false)",[actors.comision]);
+      const initialSchedule=await scalar(`INSERT INTO sports_management.publications
+        (league_id,season_id,match_id,type,status,public_data,source_ref,created_by,reviewed_by,published_by,published_at)
+        VALUES($1,$2,$3,'SCHEDULE','PUBLISHED',$4::jsonb,$5::jsonb,$6,$7,$8,now()) RETURNING id`,
+        [league,season,match,JSON.stringify({formatVersion:1,source:scheduleSource,policy:{venue:false,liveEvents:true},
+          match:{id:match,category:'Categoría de prueba',round:'Jornada 1',home:'Local',away:'Visitante',date:null,venue:null,status:'Programado'}}),
+          JSON.stringify(scheduleSource),actors.programador,actors.comision,actors.lector]);
       // Confirmación normal desde la misma interfaz, con cédula firmada y guardada.
       const normalBrowser=await launchChrome(base);
       try {
@@ -525,6 +639,10 @@ export async function runReportAcceptance(f: Fixture) {
         await clickUntil('Resumen',"Boolean([...document.querySelectorAll('button')].find(b=>b.getClientRects().length&&b.textContent.trim()==='Solicitar confirmación'))");
         await normalBrowser.evaluate("[...document.querySelectorAll('button')].find(b=>b.getClientRects().length&&b.textContent.trim()==='Guardar borrador').click()");
         await waitNormal("document.body.textContent.includes('Guardado con acuse del servidor')");
+        const liveRows=(await db.query("SELECT id,status,public_data FROM sports_management.publications WHERE match_id=$1 AND type='SCHEDULE' ORDER BY created_at DESC",[match])).rows;
+        assert.equal(liveRows.find(row=>row.id===initialSchedule)?.status,'WITHDRAWN');
+        assert.equal(liveRows.find(row=>row.status==='PUBLISHED')?.public_data.match.venue,null);
+        assert.equal(liveRows.find(row=>row.status==='PUBLISHED')?.public_data.match.status,'En vivo · datos provisionales');
         await waitNormal("Boolean([...document.querySelectorAll('button')].find(b=>b.getClientRects().length&&!b.disabled&&b.textContent.trim()==='Solicitar confirmación'))");
         await clickUntil('Solicitar confirmación',"Boolean(document.querySelector('dialog[open] input[type=checkbox]'))");
         await normalBrowser.evaluate("document.querySelector('dialog[open] input[type=checkbox]').click()");
@@ -532,6 +650,9 @@ export async function runReportAcceptance(f: Fixture) {
       } finally {await normalBrowser.close();}
       const normalResult=await db.query("SELECT home_score,away_score,source FROM sports_management.match_results WHERE match_id=$1",[match]);
       assert.deepEqual(normalResult.rows,[{home_score:1,away_score:0,source:'MATCH_REPORT'}]);
+      const officialRows=(await db.query("SELECT public_data FROM sports_management.publications WHERE match_id=$1 AND type='RESULTS' AND status='PUBLISHED'",[match])).rows;
+      assert.equal(officialRows.length,1,'La confirmación publica exactamente un resultado autorizado');
+      assert.equal(officialRows[0].public_data.match.venue,null,'La cancha sigue oculta tras confirmar');
       assert.equal((await getReportPage(actors.capturista,match)).report.status,'CONFIRMED');
       assert.equal((await db.query('SELECT count(*)::int AS n FROM sports_management.standing_entries e JOIN sports_management.standing_versions v ON v.id=e.standing_version_id WHERE v.group_id=$1 AND v.competition_rule_id=$2 AND e.season_team_id=$3 AND e.points=3',[group,newRule,teams[0]])).rows[0].n,1);
       assert.equal((await db.query("SELECT count(*)::int AS n FROM sports_management.match_results WHERE match_id=$1",[noShowMatch])).rows[0].n,0);
@@ -553,6 +674,7 @@ export async function runReportAcceptance(f: Fixture) {
         {id:randomUUID(),typeCode:"CAUTION",teamId:teams[1],playerId:registrations[1],outgoingPlayerId:null,periodNumber:1,minute:6,description:"Amonestación sintética"},
         {id:randomUUID(),typeCode:"SENDING_OFF",teamId:teams[0],playerId:registrations[0],outgoingPlayerId:null,periodNumber:1,minute:20,description:"Incidente sintético de jugador ya sustituido"},
       );
+      confirmationDraft.events.push({id:randomUUID(),typeCode:"SERIOUS_INCIDENT",teamId:teams[0],playerId:null,outgoingPlayerId:null,periodNumber:1,minute:25,description:"PDGLD-161: incidente grave sintético para verificar expediente y reenvío"});
       confirmationDraft.signatures = {};
       for(let index=0;index<2;index++) {
         const signature = await uploadReportSignature(actors.capturista,{operationId:randomUUID(),matchId:match,teamId:teams[index],captainId:registrations[index===0?3:1],expectedMatchVersion:page.match.version,expectedReportVersion:3,draft:structuredClone(confirmationDraft),image:"data:image/png;base64,"+png.toString("base64")},storage);
@@ -568,6 +690,56 @@ export async function runReportAcceptance(f: Fixture) {
       assert.ok((await getCaptureMatches(actors.capturista)).some(row=>row.id===match));
       await assert.rejects(getReportPage(actors.arbitro,match));
       assert.ok(await getReportPage(actors.capturista,match),"DATA_ENTRY no utiliza la designación del árbitro");
+      // El recorrido de Chrome ya reservó 20:00–22:00 para estos equipos y cancha.
+      // La final ocupa el siguiente turno, con disponibilidad explícita.
+      await db.query("INSERT INTO sports_management.venue_availability(venue_id,starts_at,ends_at,type) SELECT venue_id,starts_at+interval '6 hours',ends_at+interval '6 hours','AVAILABLE' FROM sports_management.matches WHERE id=$1",[match]);
+      await db.query("INSERT INTO sports_management.referee_availability(referee_id,starts_at,ends_at,is_available) SELECT $2,starts_at+interval '6 hours',ends_at+interval '6 hours',true FROM sports_management.matches WHERE id=$1",[match,referee]);
+      const finalMatch=await scalar("INSERT INTO sports_management.matches(season_id,group_id,matchday_id,number,home_team_id,away_team_id,venue_id,starts_at,ends_at,reserved_until,status_id) SELECT season_id,group_id,matchday_id,'FINAL-EXTRA-147',home_team_id,away_team_id,venue_id,starts_at+interval '6 hours',ends_at+interval '6 hours',reserved_until+interval '6 hours',sports_management.get_match_status_id('CONFIRMED') FROM sports_management.matches WHERE id=$1 RETURNING id",[match]);
+      const finalCommand=(version:number):ReportCommand=>({...command(version),matchId:finalMatch});
+      const finalAssignment=await scalar("INSERT INTO sports_management.referee_assignments(match_id,referee_id,created_by) VALUES($1,$2,$3) RETURNING id",[finalMatch,referee,actors.comision]);
+      await db.query("UPDATE sports_management.referee_assignments SET status='APPROVED',approved_by=$2,approved_at=now(),approved_identity_version=1 WHERE id=$1",[finalAssignment,actors.comision]);
+      // Captura y confirmación real usan transacciones distintas: READ COMMITTED
+      // para reloj/participación y SERIALIZABLE para resultado, tabla y llave.
+      const finalQualifiers=[...teams.slice(0,2),...Array.from({length:6},()=>randomUUID())].map((teamId,index)=>({teamId,rank:index+1}));
+      const finalStage=await scalar("INSERT INTO sports_management.competition_stages(season_id,season_category_id,competition_rule_id,name,sort_order,format) VALUES($1,$2,$3,'Final con prórroga',100,$4) RETURNING id",[season,sc,extraRule,JSON.stringify({kind:'PLAYOFF_8',thirdPlace:true,qualifiers:finalQualifiers})]);
+      const finalBracket=await scalar('INSERT INTO sports_management.brackets(stage_id,season_id,number,team_a_id,team_b_id) VALUES($1,$2,7,$3,$4) RETURNING id',[finalStage,season,teams[0],teams[1]]);
+      await db.query('INSERT INTO sports_management.bracket_matches(bracket_id,match_id,leg_number) VALUES($1,$2,1)',[finalBracket,finalMatch]);
+      await db.query('UPDATE sports_management.matches SET stage_id=$2 WHERE id=$1',[finalMatch,finalStage]);
+      const current=await getReportPage(actors.capturista,finalMatch);
+      // La final usa jugadores distintos del partido ya finalizado: así se
+      // prueba el reloj de esta cédula sin arrastrar participaciones previas.
+      const finalRegistrations=await createSyntheticRoster(true,true);
+      const tied=JSON.parse(registrations.reduce((value,oldId,index)=>value.replaceAll(oldId,finalRegistrations[index]),JSON.stringify(draft))) as ReportDraft;
+      // Cada inscripción nueva debe confirmar su propia credencial vigente.
+      for(const row of tied.lineups) row.identityCredentialId=credentialIds.get(row.playerId);
+      tied.events.forEach(event=>{event.id=randomUUID();});
+      tied.events.push({id:randomUUID(),typeCode:'OWN_GOAL',teamId:teams[0],playerId:finalRegistrations[0],outgoingPlayerId:null,periodNumber:1,minute:5,description:'Empate de final sintética'});
+      tied.score.away=1;tied.signatures={};
+      const prematch=structuredClone(tied);
+      prematch.events=[];prematch.score={home:null,away:null};prematch.lineups.forEach(row=>{row.periods=[];});
+      const sealedFinal=await mutateReport(actors.capturista,{...finalCommand(current.report.version),kind:'lock-lineups',expectedMatchVersion:current.match.version,draft:prematch});
+      const capturedAt=Date.now();
+      let saved=await getPrisma().$transaction(tx=>clockMutation(tx,actors.capturista,{...finalCommand(sealedFinal.reportVersion),kind:'clock',draft:prematch,expectedMatchVersion:sealedFinal.matchVersion,clockAction:{type:'start',halfMinutes:45,breakMinutes:15},operationId:randomUUID()},'live',capturedAt-90*60000),{timeout:30000});
+      saved=await mutateReport(actors.capturista,{...finalCommand(saved.reportVersion),expectedMatchVersion:saved.matchVersion,draft:tied});
+      for(const [action,minutesAgo] of [[{type:'end-half'},85],[{type:'start-second'},84],[{type:'end-half'},83],[{type:'start-extra'},40],[{type:'end-half'},25],[{type:'start-extra-second'},24],[{type:'end-half'},9]] as const) {
+        saved=await getPrisma().$transaction(tx=>clockMutation(tx,actors.capturista,{...finalCommand(saved.reportVersion),kind:'clock',draft:tied,expectedMatchVersion:saved.matchVersion,clockAction:action,operationId:randomUUID()},'live',capturedAt-minutesAgo*60000),{timeout:30000});
+      }
+      assert.equal(saved.clock?.phase,'EXTRA_ENDED');
+      const finalStorage=localSignatureStorage(directory);
+      for(let index=0;index<2;index++) {
+        const signed=await uploadReportSignature(actors.capturista,{operationId:randomUUID(),matchId:finalMatch,teamId:teams[index],captainId:finalRegistrations[index===0?3:1],expectedMatchVersion:saved.matchVersion,expectedReportVersion:saved.reportVersion,draft:structuredClone(tied),image:'data:image/png;base64,'+png.toString('base64')},finalStorage);
+        tied.signatures[teams[index]]=signed.fileId;
+      }
+      saved=await mutateReport(actors.capturista,{...finalCommand(saved.reportVersion),draft:tied,expectedMatchVersion:saved.matchVersion});
+      const finalReceipt=await mutateReport(actors.capturista,{...finalCommand(saved.reportVersion),kind:'confirm',draft:tied,expectedMatchVersion:saved.matchVersion});
+      assert.equal(finalReceipt.status,'CONFIRMED');
+      assert.deepEqual((await db.query('SELECT home_score,away_score FROM sports_management.match_results WHERE match_id=$1',[finalMatch])).rows,[{home_score:1,away_score:1}]);
+      assert.equal((await db.query('SELECT winner_id FROM sports_management.brackets WHERE id=$1',[finalBracket])).rows[0].winner_id,null);
+      const {confirmPlayoffPenaltiesForActor}=await import('../../src/features/competitions/server/playoff-penalties');
+      const penalty={seasonId:season,bracketId:finalBracket,operationId:randomUUID(),firstScore:4,secondScore:3,reason:'Desempate de final sintética'};
+      assert.deepEqual(await confirmPlayoffPenaltiesForActor(actors.lector,penalty),{winnerId:teams[0],replayed:false});
+      assert.deepEqual(await confirmPlayoffPenaltiesForActor(actors.lector,penalty),{winnerId:teams[0],replayed:true});
+      console.log('Final de liguilla: cédula firmada, prórroga, resultado oficial, penales y campeón sin duplicados: OK');
     }
     console.log("PDGLD-147 OK: PostgreSQL desechable, rol Preview/RLS, árbitro efectivo, DATA_ENTRY propio/ajeno, elegibilidad, dorsal histórico, periodos, marcador, firmas privadas/reintentos, versiones concurrentes, acuse y rollback.");
     if(f.serve){

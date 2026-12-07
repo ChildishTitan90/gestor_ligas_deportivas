@@ -49,18 +49,32 @@ async function wait(expression, message = 'Condición de navegador', timeout = 4
 }
 async function navigate(path) {
   await browser.command('Page.navigate', { url: origin + path });
-  await wait(`location.pathname === ${JSON.stringify(new URL(origin + path).pathname)} && document.readyState === 'complete'`, 'Navegación');
+  // Las páginas de Next pueden seguir cargando recursos después de que el
+  // documento y la ruta ya están disponibles; cada paso espera su contenido.
+  try {
+    await wait(`location.pathname === ${JSON.stringify(new URL(origin + path).pathname)} && document.readyState !== 'loading'`, 'Navegación');
+  } catch (error) {
+    const state = await browser.evaluate(`({ path: location.pathname, ready: document.readyState,
+      heading: document.querySelector('main h1')?.textContent?.slice(0, 100) ?? null })`);
+    console.error('Navegación de prueba:', state);
+    throw error;
+  }
 }
-async function login(username) {
-  await browser.command('Network.clearBrowserCookies');
+async function login(username, expectedActor, { openPanel = true } = {}) {
+  await wait(`location.pathname === '/login' && document.readyState !== 'loading'`, 'Pantalla de acceso');
   const result = await browser.evaluate(`(async()=>{
     const csrf=await (await fetch('/api/auth/csrf')).json();
     const r=await fetch('/api/auth/callback/credentials',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({csrfToken:csrf.csrfToken,email:${JSON.stringify(username)},password:${JSON.stringify(fixture.password)},json:'true',callbackUrl:${JSON.stringify(origin + '/access')}})});
     const b=await r.json();return r.ok && !b.url?.includes('error=');
   })()`);
   assert.equal(result, true, 'NextAuth real debe autenticar el fixture');
-  await navigate('/access');
-  await wait(`!!document.querySelector('main h1')`);
+  const actor = await browser.evaluate(`fetch('/api/auth/session', { cache: 'no-store' }).then(r => r.json()).then(s => s.user?.id ?? null)`);
+  assert.equal(actor, expectedActor,
+    'La sesión de NextAuth debe pertenecer a la cuenta de prueba solicitada');
+  if (openPanel) {
+    await navigate('/access');
+    await wait(`!!document.querySelector('main h1')`);
+  }
 }
 async function choose(id, value, keyboard = false) {
   // La página puede mostrar HTML antes de hidratar React. Reintentar solo hasta
@@ -141,9 +155,16 @@ try {
       has_column_privilege('sports_management.standing_versions','input_fingerprint','SELECT') AS can_read_fingerprint,
       has_column_privilege('sports_management.standing_versions','calculation_data','SELECT') AS can_read_snapshot,
       has_column_privilege('sports_management.match_results','home_score','UPDATE') AS can_write_score,
-      has_column_privilege('sports_management.standing_versions','status','UPDATE') AS can_write_version`);
+      has_column_privilege('sports_management.standing_versions','status','UPDATE') AS can_write_version,
+      has_column_privilege('sports_management.standing_versions','validated_by','UPDATE') AS can_write_validator,
+      has_column_privilege('sports_management.standing_versions','input_fingerprint','UPDATE') AS can_write_fingerprint,
+      has_column_privilege('sports_management.standing_versions','calculation_data','UPDATE') AS can_write_snapshot,
+      has_column_privilege('sports_management.standing_versions','version_number','UPDATE') AS can_write_number`);
     assert.deepEqual(privileges, { role: PREVIEW_ROLE, results_rls: true, versions_rls: true,
-      can_read_score: true, can_read_fingerprint: true, can_read_snapshot: true, can_write_score: false, can_write_version: false });
+      // La corrección oficial autorizada puede ajustar el marcador; la tabla
+      // validada conserva su huella, instantánea y número protegidos.
+      can_read_score: true, can_read_fingerprint: true, can_read_snapshot: true, can_write_score: true, can_write_version: true,
+      can_write_validator: true, can_write_fingerprint: false, can_write_snapshot: false, can_write_number: false });
   } finally {
     await runtime.end();
   }
@@ -163,7 +184,7 @@ try {
   browser = await launchChrome(origin + '/login', { commandTimeoutMs: 45000 });
   await browser.command('Network.enable');
   await browser.command('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
-  await login('secretaria151');
+  await login('secretaria151', fixture.secretary);
   assert.equal(await browser.evaluate(`!!document.querySelector('nav[aria-label="Gestión de la liga"] a[href="/standings"]')`), true, 'Secretaría debe acceder desde el menú');
   await browser.evaluate(`document.querySelector('nav[aria-label="Gestión de la liga"] a[href="/standings"]').click()`);
   await wait(`location.pathname==='/standings' && !!document.getElementById('standing-competition')`);
@@ -191,7 +212,12 @@ try {
   await screenshot('desktop-dark.png', 1440, 1000, 'dark');
   await screenshot('mobile-light.png', 390, 844, 'light');
   await screenshot('mobile-dark.png', 390, 844, 'dark');
-  assert.equal(await browser.evaluate(`getComputedStyle(document.querySelector('ul[aria-label="Clasificación por equipo"]')).display !== 'none'`), true);
+  assert.equal(await browser.evaluate(`(() => {
+    const region = document.querySelector('[role="region"][aria-label="Tabla de clasificación desplazable"]');
+    const table = region?.querySelector('table');
+    return !!table && getComputedStyle(table).display !== 'none' && region.tabIndex === 0 &&
+      region.scrollWidth > region.clientWidth && getComputedStyle(region).overflowX === 'auto';
+  })()`), true, 'La tabla móvil debe ser visible y desplazable con teclado');
   await choose('standing-group', fixture.pending);
   await choose('standing-category', fixture.filters.categoryId);
   assert.equal(await browser.evaluate(`document.querySelector('input[name="groupId"]').value`), '', 'Cambiar categoría limpia el grupo');
@@ -199,7 +225,12 @@ try {
   await navigate(path(fixture.empty)); await wait(`document.body.textContent.includes('Grupo sin resultados oficiales')`);
   await navigate(path(fixture.filters.groupId) + '&matchdayId=' + fixture.matchdays[0]);
   await wait(`document.body.textContent.includes('Jornada 1') && document.body.textContent.includes('Vista actual sin versión guardada')`);
-  await login('fuera151'); await navigate(path(fixture.filters.groupId));
+  // Una cuenta de otra liga usa una pestaña y un perfil nuevos. El monitor de
+  // sesión del panel anterior no debe competir con el segundo inicio de sesión.
+  await browser.close();
+  browser = await launchChrome(origin + '/login', { commandTimeoutMs: 45000 });
+  await browser.command('Network.enable');
+  await login('fuera151', fixture.outsider, { openPanel: false }); await navigate(path(fixture.filters.groupId));
   await wait(`document.querySelector('[role="alert"]')?.textContent.includes('No tienes permiso')`);
   assert.equal(await browser.evaluate(`document.body.textContent.includes('Águilas') || document.body.textContent.includes('Competencia sintética Morelia')`), false, 'El ámbito ajeno no recibe datos del grupo');
   const html = await browser.evaluate(`fetch(${JSON.stringify(path(fixture.filters.groupId))}).then(r=>r.text())`);

@@ -1,3 +1,4 @@
+import {assertLineupCredentials} from "./player-credentials";
 import { capturedScore } from "../score";
 import "server-only";
 import { lockParticipationPeople } from "@/features/matches/server/participation-lock";
@@ -21,6 +22,9 @@ import { startReportMatchInTransaction } from "@/features/matches/server/report-
 import { recordReportNoShowInTransaction } from "@/features/matches/server/report-no-show";
 import { invalidCaptainTransitions } from "../captaincy";
 import { participationTimesSchema } from "@/features/matches/eligibility";
+import { publishOfficialFromLiveApprovalInTransaction, syncPublishedMatchInTransaction } from "@/features/public-portal/server/match-publications";
+import { syncLiveScheduleInTransaction, syncPublishedScheduleInTransaction } from "@/features/public-portal/server/schedule-publications";
+import { playoffExtraTimeRequirement } from "@/features/competitions/server/playoff-extra-time";
 
 export const digest = (value: unknown): string => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 export const signatureBinding = (draft: ReportDraft): string => digest(unsignedDraft(draftSchema.parse(draft)));
@@ -63,7 +67,7 @@ export async function mutateReportInTransaction(tx: Prisma.TransactionClient, ac
     return payload.receipt;
   }
   assertCaptureState(match);
-  const current = await tx.match_reports.findUnique({ where: { match_id: match.id } });
+  const current = await tx.match_reports.findUnique({ where: { match_id: match.id }, select: { id: true, version: true, status: true, confirmed_at: true, draft_data: true } });
   if (match.version !== command.expectedMatchVersion || (current?.version ?? 0) !== command.expectedReportVersion) throw new ReportError("STALE_VERSION");
   if (current && current.status !== "DRAFT") throw new ReportError("REPORT_LOCKED");
   if (command.kind === "confirm") {
@@ -87,6 +91,7 @@ export async function mutateReportInTransaction(tx: Prisma.TransactionClient, ac
   const previousClock = clock;
   if (command.kind === "clock") {
     if (!sealed) throw new ReportError("LINEUPS_NOT_LOCKED");
+    if (command.clockAction?.type === "start-extra" && (!clock || clock.phase !== "ENDED" || !await playoffExtraTimeRequirement(tx, match.id, draft.score))) throw new ReportError("PLAYOFF_EXTRA_TIME_NOT_REQUIRED");
     if (transport === "sync" && !command.occurredAt) throw new ReportError("CLOCK_TIME_CONFLICT");
     const now = Date.now();
     const occurredAt = transport === "live" ? receivedAt : command.occurredAt ? Date.parse(command.occurredAt) : receivedAt;
@@ -98,7 +103,7 @@ export async function mutateReportInTransaction(tx: Prisma.TransactionClient, ac
   const breakProblem = breakEventError(previousClock, (current?.draft_data as { draft?: ReportDraft } | undefined)?.draft?.events ?? [], draft.events);
   if (breakProblem) throw new ReportError(breakProblem, 400);
   for (const event of draft.events) {
-    if (event.periodMinute !== undefined && (!clock || ![1, 2].includes(event.periodNumber ?? 0) || event.minute !== event.periodMinute + (event.periodNumber === 2 ? clock.halfMinutes : 0))) throw new ReportError("INVALID_EVENT_CLOCK_TIME", 400);
+    if (event.periodMinute !== undefined && (!clock || ![1, 2, 3, 4].includes(event.periodNumber ?? 0) || event.minute !== event.periodMinute + (event.periodNumber === 2 ? clock.halfMinutes : event.periodNumber === 3 ? clock.halfMinutes * 2 : event.periodNumber === 4 ? clock.halfMinutes * 2 + 15 : 0) || event.periodNumber === 3 && !clock.boundaries?.extraFirstStartedAt || event.periodNumber === 4 && !clock.boundaries?.extraSecondStartedAt && clock.phase !== "EXTRA_BREAK")) throw new ReportError("INVALID_EVENT_CLOCK_TIME", 400);
   }
   const selected = draft.lineups.filter(row => row.selected);
   if (match.match_statuses.code === "CONFIRMED" && (draft.events.length || draft.lineups.some(r => r.periods.length) || draft.score.home !== null || draft.score.away !== null || Object.values(draft.signatures).some(Boolean))) throw new ReportError("PREMATCH_LINEUPS_ONLY", 400);
@@ -110,10 +115,10 @@ export async function mutateReportInTransaction(tx: Prisma.TransactionClient, ac
       const periods = participationPeriods(row, draft.events, clock);
       const atBreakEntry = row.participationHalf === 2 && clock?.phase === "BREAK" && row.periods.length === 0 && draft.events.some(e => e.typeCode === "SUBSTITUTION" && e.playerId === row.playerId && e.periodNumber === 2 && e.periodMinute === 0 && e.second === 0);
       if (periods.length && !(row.participationHalf === 1 ? clock?.boundaries?.firstStartedAt : clock?.boundaries?.secondStartedAt) && !atBreakEntry) throw new ReportError("PARTICIPATION_CLOCK_REQUIRED", 400);
-      if (periods.some(p => p.periodNumber !== row.participationHalf)) throw new ReportError("PARTICIPATION_HALF_CONFLICT", 400);
+      if (periods.some(p => p.periodNumber !== row.participationHalf && !(row.participationHalf === 2 && [3,4].includes(p.periodNumber)))) throw new ReportError("PARTICIPATION_HALF_CONFLICT", 400);
       for (const event of draft.events.filter(e => e.playerId === row.playerId || e.outgoingPlayerId === row.playerId)) {
         const boundaryExit = row.participationHalf === 1 && event.typeCode === "SUBSTITUTION" && event.outgoingPlayerId === row.playerId && event.periodNumber === 2 && event.periodMinute === 0;
-        if (!boundaryExit && event.periodNumber !== row.participationHalf) throw new ReportError("PARTICIPATION_HALF_CONFLICT", 400);
+        if (!boundaryExit && event.periodNumber !== row.participationHalf && !(row.participationHalf === 2 && [3,4].includes(event.periodNumber ?? 0))) throw new ReportError("PARTICIPATION_HALF_CONFLICT", 400);
         const boundaryEntry = row.participationHalf === 2 && event.typeCode === "SUBSTITUTION" && event.playerId === row.playerId;
         if (boundaryEntry && (event.periodNumber !== 2 || event.periodMinute !== 0 || event.second !== 0)) throw new ReportError("HALFTIME_ENTRY_REQUIRED", 400);
       }
@@ -125,6 +130,7 @@ export async function mutateReportInTransaction(tx: Prisma.TransactionClient, ac
     }
     if (row.matchJersey === null) throw new ReportError("JERSEY_REQUIRED", 400);
   }
+  if (command.kind === "lock-lineups" || command.kind === "confirm" && !sealed) await assertLineupCredentials(tx, selected);
   for (const teamId of [match.home_team_id, match.away_team_id]) {
     const jerseys = selected.filter(row => row.teamId === teamId).map(row => row.matchJersey);
     if (new Set(jerseys).size !== jerseys.length) throw new ReportError("DUPLICATE_JERSEY", 400);
@@ -179,14 +185,15 @@ export async function mutateReportInTransaction(tx: Prisma.TransactionClient, ac
   }
   if (!sealed && command.kind !== "lock-lineups" && (draft.events.length || command.kind === "confirm")) throw new ReportError("LINEUPS_NOT_LOCKED");
   await validateSignatureReferences(tx, actorId, match, draft);
-  if (command.kind === "confirm" && clock && clock.phase !== "ENDED") throw new ReportError("CLOCK_STILL_RUNNING");
+  if (command.kind === "confirm" && clock && !["ENDED", "EXTRA_ENDED"].includes(clock.phase)) throw new ReportError("CLOCK_STILL_RUNNING");
+  if (command.kind === "confirm" && clock?.phase === "ENDED" && await playoffExtraTimeRequirement(tx, match.id, draft.score)) throw new ReportError("PLAYOFF_EXTRA_TIME_REQUIRED");
   if (command.kind === "confirm" && ([match.home_team_id, match.away_team_id].some(id => !draft.captains[id] || !draft.signatures[id]) || draft.score.home === null || draft.score.away === null)) throw new ReportError("INCOMPLETE_REPORT", 400);
   const effects = command.kind === "confirm" ? effectsProvider() : null;
   // Sin receptores efectivos no se escribe ningún efecto de confirmación, ni siquiera el borrador.
   await tx.$queryRaw`SELECT set_config('app.user_id',${actorId},true),set_config('app.reason','Captura online de cédula',true)`;
   const report = current
-    ? await tx.match_reports.update({ where: { id: current.id }, data: { version: { increment: 1 }, home_captain_signature_file_id: draft.signatures[match.home_team_id] ?? null, away_captain_signature_file_id: draft.signatures[match.away_team_id] ?? null, remarks: draft.remarks } })
-    : await tx.match_reports.create({ data: { match_id: match.id, client_id: command.operationId, captured_by: actorId, source: "MOBILE", remarks: draft.remarks, home_captain_signature_file_id: draft.signatures[match.home_team_id] ?? null, away_captain_signature_file_id: draft.signatures[match.away_team_id] ?? null } });
+    ? await tx.match_reports.update({ where: { id: current.id }, data: { version: { increment: 1 }, home_captain_signature_file_id: draft.signatures[match.home_team_id] ?? null, away_captain_signature_file_id: draft.signatures[match.away_team_id] ?? null, remarks: draft.remarks }, select: { id: true, version: true, status: true, confirmed_at: true } })
+    : await tx.match_reports.create({ data: { match_id: match.id, client_id: command.operationId, captured_by: actorId, source: "MOBILE", remarks: draft.remarks, home_captain_signature_file_id: draft.signatures[match.home_team_id] ?? null, away_captain_signature_file_id: draft.signatures[match.away_team_id] ?? null }, select: { id: true, version: true, status: true, confirmed_at: true } });
   if (command.kind !== "confirm") {
   const old = await tx.lineups.findMany({ where: { match_report_id: report.id }, select: { id: true } });
   await tx.match_events.deleteMany({ where: { match_report_id: report.id } });
@@ -194,7 +201,7 @@ export async function mutateReportInTransaction(tx: Prisma.TransactionClient, ac
   await tx.lineups.deleteMany({ where: { match_report_id: report.id } });
   const lineups = new Map<string, string>();
   for (const row of selected) {
-    const lineup = await tx.lineups.create({ data: { match_report_id: report.id, registration_id: row.playerId, season_team_id: row.teamId, jersey_number: row.matchJersey, is_starter: row.starter, is_captain: draft.captains[row.teamId] === row.playerId, validated_by: actorId } });
+    const lineup = await tx.lineups.create({ data: { match_report_id: report.id, registration_id: row.playerId, season_team_id: row.teamId, jersey_number: row.matchJersey, is_starter: row.starter, is_captain: draft.captains[row.teamId] === row.playerId, validated_by: actorId }, select: { id: true } });
     lineups.set(row.playerId, lineup.id);
     const periods = participationTimesSchema.safeParse(participationPeriods(row, draft.events, clock));
     if (!periods.success) throw new ReportError("INVALID_PARTICIPATION_TIMES", 400);
@@ -214,6 +221,7 @@ export async function mutateReportInTransaction(tx: Prisma.TransactionClient, ac
   if (clock) presentation.report.clock = clock;
   const receipt: ReportReceipt = effects ? await applyConfirmationEffects(tx, { actorId, matchId: match.id, reportId: report.id, operationId: command.operationId, expectedMatchVersion: match.version, homeScore: draft.score.home!, awayScore: draft.score.away!, eventIds: draft.events.map(e => e.id), dismissals: dismissalEvents(draft.events).map(e => ({ eventId: e.id, playerId: e.playerId!, teamId: e.teamId!, reason: e.typeCode === "CAUTION" ? "SECOND_CAUTION" : "DIRECT_RED" })) }, effects)
     : { formatVersion: 1, operationId: command.operationId, matchId: match.id, reportId: report.id, reportVersion: report.version, matchVersion: match.version, status: "DRAFT", ...(lineupsLock ? { lineupsLock } : {}), ...(clock ? { clock } : {}) };
+  receipt.extraTimeRequired = presentation.match.extraTimeRequired;
   if (effects) {
     const confirmed = await tx.match_reports.findUniqueOrThrow({ where: { id: report.id }, select: { confirmed_at: true } });
     const finished = await tx.matches.findUniqueOrThrow({ where: { id: match.id }, select: { match_statuses: { select: { code: true, name: true } } } });
@@ -223,8 +231,14 @@ export async function mutateReportInTransaction(tx: Prisma.TransactionClient, ac
     presentation.match.version = receipt.matchVersion;
     presentation.match.status = { code: finished.match_statuses.code, label: finished.match_statuses.name, captureAllowed: false };
   }
-  await tx.match_reports.update({ where: { id: report.id }, data: { draft_data: { formatVersion: 1, draft, presentation, ...(clock ? { clock } : {}) } as unknown as Prisma.InputJsonValue } });
+  await tx.match_reports.update({ where: { id: report.id }, data: { draft_data: { formatVersion: 1, draft, presentation, ...(clock ? { clock } : {}) } as unknown as Prisma.InputJsonValue }, select: { id: true } });
+  if (effects) {
+    await syncPublishedMatchInTransaction(tx, match.id, actorId);
+    await publishOfficialFromLiveApprovalInTransaction(tx, match.id, actorId);
+    await syncPublishedScheduleInTransaction(tx, match.id, actorId);
+  }
   await tx.match_report_syncs.create({ data: { client_id: command.operationId, match_report_id: report.id, user_id: actorId, base_version: command.expectedReportVersion, status: "APPLIED", private_payload: { hash, command, receipt } as unknown as Prisma.InputJsonValue } });
+  if (!effects) await syncLiveScheduleInTransaction(tx, actorId, presentation);
   return receipt;
 }
 
@@ -242,7 +256,7 @@ export async function readReportOperation(actorId: string, matchId: string, oper
 export async function getReportPage(actorId: string, matchId: string) {
   return getPrisma().$transaction(async tx => {
     const match = await reportReadAccess(tx, actorId, matchId);
-    const report = await tx.match_reports.findUnique({ where: { match_id: match.id } });
+    const report = await tx.match_reports.findUnique({ where: { match_id: match.id }, select: { id: true, version: true, status: true, confirmed_at: true, draft_data: true } });
     if (!report && (match.match_statuses.code === "FINISHED" || match.season.status === "CLOSED")) throw new ReportError("HISTORICAL_EVIDENCE_UNAVAILABLE");
     if (report && (report.status !== "DRAFT" || match.season.status === "CLOSED" || match.match_statuses.code === "FINISHED")) {
       const stored = report.draft_data as unknown as { presentation?: import("../types").ReportDemoData };

@@ -5,7 +5,7 @@ export const PREVIEW_PROJECT = 'loaztwwpwsaqzdtdtvvj';
 export const PREVIEW_ROLE = 'gestor_ligas_preview';
 export const PREVIEW_MARKER = `PDGLD_PRUEBAS_ONLY=${PREVIEW_PROJECT}`;
 
-const read = ['password_recovery_budgets', 'account_email_changes', 'password_resets', 'player_category_levels','player_category_participations','sanctions','audit_logs', 'authentication_events', 'categories', 'charges', 'club_affiliations',
+const read = ['mfa_factors', 'mfa_recovery_codes', 'password_recovery_budgets', 'account_email_changes', 'password_resets', 'player_category_levels','player_category_participations','sanctions','audit_logs', 'authentication_events', 'categories', 'charges', 'club_affiliations',
   'club_affiliation_categories', 'club_officers', 'clubs', 'correction_authorizations', 'disciplinary_cases',
   'document_requirements','document_types','player_documents','files', 'groups', 'leagues', 'match_events', 'match_reports', 'matches', 'payment_voids', 'payments',
   'people', 'permissions', 'player_registrations', 'player_status_history', 'player_curp_checks', 'referee_assignments', 'referees', 'role_permissions',
@@ -17,32 +17,47 @@ read.push('regulation_articles', 'sanction_types', 'team_withdrawals', 'billing_
   'competition_stages', 'imports', 'matchdays', 'match_results',
   'match_statuses', 'match_status_transitions', 'match_status_history', 'official_documents', 'publications', 'season_awards', 'season_breaks',
   'standing_versions', 'venue_loans', 'venues', 'venue_availability', 'venue_reservations', 'home_venue_assignments', 'governing_bodies', 'positions', 'appointments');
+read.push('disciplinary_rulings', 'case_evidence');
+read.push('appeals', 'appeal_decisions');
+read.push('brackets', 'bracket_matches');
 // En dependencias solo se consultan identidad/contexto para COUNT y joins.
 // No se necesitan importaciones, contenido de documentos ni resultados completos.
 const readColumns = {
-  team_withdrawals: ['id', 'article_id'],
+  appeals: ['id','ruling_id','suspends_sanction'],
+  appeal_decisions: ['appeal_id','outcome'],
+  disciplinary_rulings: ['id','case_id','version_number','decision','reason','issued_at','decided_by','replaces_ruling_id'],
+  case_evidence: ['id','case_id','file_id'],
+  team_withdrawals: ['id', 'article_id', 'season_team_id'],
   guardian_consents:['registration_id','guardian_person_id'],
   season_person_identity_snapshots:['season_id','person_id','first_name','paternal_surname','maternal_surname','identity_version','season_version','captured_at','source'],
   season_identity_closures:['season_id','season_version','closed_at','captured_at','person_count','format_version'],
   appointments: ['id', 'position_id', 'person_id', 'starts_at', 'ends_at', 'request_id', 'request_hash'],
   venue_reservations: ['venue_id', 'match_id', 'time_range'],
   password_resets: ['id','user_id','token_hash','created_at','expires_at','used_at'],
-  sanctions:['id','article_id','registration_id','season_team_id','blocks_participation','starts_at','ends_at'],
+  sanctions:['id','article_id','ruling_id','registration_id','season_team_id','blocks_participation','starts_at','ends_at','quantity','amount','sanction_type_id'],
   billing_plans: ['id', 'season_id'], club_team_changes: ['id', 'season_id'],
   // update() de aprobación devuelve todos los escalares, incluido file_id.
   competition_rules: ['id', 'season_id', 'version_number', 'status', 'created_at', 'file_id', 'approved_by', 'approved_at'],
   // create() sin select devuelve también validated_by.
   competition_rule_parameters: ['id', 'competition_rule_id', 'parameter_key', 'parameter_value', 'requires_validation', 'validated_by'],
-  competition_stages: ['id', 'season_category_id', 'season_id'],
+  competition_stages: ['id', 'season_category_id', 'season_id', 'sort_order', 'format', 'competition_rule_id'],
+  brackets: ['id', 'stage_id', 'season_id', 'number', 'team_a_id', 'team_b_id', 'winner_id', 'next_bracket_id', 'next_slot'],
   imports: ['id', 'season_id'],
-  matchdays: ['id', 'season_id', 'number'], match_results: ['id', 'match_id', 'version', 'home_score', 'away_score', 'source', 'counts_in_standings', 'offending_team_id'], match_statuses: ['id', 'code', 'reserves_resources'],
+  matchdays: ['id', 'season_id', 'number', 'start_date', 'end_date'], match_results: ['id', 'match_id', 'version', 'home_score', 'away_score', 'source', 'counts_in_standings', 'offending_team_id'], match_statuses: ['id', 'code', 'reserves_resources'],
+  bracket_matches: ['id','bracket_id','match_id','leg_number'],
   match_status_transitions: ['id', 'from_status_id', 'to_status_id', 'role_id'],
   match_status_history: ['id', 'match_id', 'previous_status_id', 'new_status_id', 'user_id', 'reason', 'expected_version', 'created_at'],
-  official_documents: ['id', 'season_id'], publications: ['id', 'season_id'],
+  official_documents: ['id', 'season_id'], publications: ['id','league_id','season_id','type','match_id','standing_version_id','status','public_data','source_ref','previous_publication_id','created_by','reviewed_by','published_by','published_at','withdrawn_by','withdrawn_at','withdrawal_reason','created_at'],
   season_awards: ['id', 'season_category_id', 'season_id'], season_breaks: ['id', 'season_id', 'starts_at', 'ends_at'],
   standing_versions: ['id', 'group_id', 'matchday_id', 'competition_rule_id', 'version_number', 'status', 'calculated_at', 'input_fingerprint'], venue_loans: ['id', 'season_id', 'club_id', 'venue_id', 'letter_file_id', 'requested_by', 'request_hash', 'requested_windows', 'status', 'reviewed_by', 'review_reason', 'approved_by', 'approved_at', 'owner_decision_required', 'owner_decision', 'owner_reviewed_by', 'owner_reviewed_at', 'owner_review_reason'],
 };
 const insert = {
+  mfa_factors: ['user_id', 'revision', 'failed_attempts'],
+  mfa_recovery_codes: ['user_id', 'code_hash', 'created_at'],
+  competition_stages: ['season_id','season_category_id','competition_rule_id','name','sort_order','format'],
+  matchdays: ['season_id','number','start_date','end_date'],
+  bracket_matches: ['bracket_id','match_id','leg_number'],
+  brackets: ['stage_id','season_id','number','team_a_id','team_b_id','next_bracket_id','next_slot'],
   disciplinary_cases: ['id','season_id','reference_number','event_id','status','opened_by','created_at','description'],
   matches: ['season_id','group_id','matchday_id','number','home_team_id','away_team_id','venue_id','starts_at','ends_at','reserved_until','status_id','schedule_proposal_id'],
   team_byes: ['season_id','matchday_id','season_team_id'],
@@ -88,7 +103,7 @@ const insert = {
   people: ['first_name', 'paternal_surname', 'maternal_surname', 'created_at', 'identity_version'],
   player_curp_checks: ['operation_key', 'actor_id', 'person_id', 'registration_id', 'identity_version', 'fingerprint', 'status', 'mismatched_fields'],
   role_permissions: ['role_id', 'permission_id', 'context_only'],
-  sessions: ['user_id', 'token_hash', 'created_at', 'last_activity_at', 'expires_at'],
+  sessions: ['user_id', 'token_hash', 'created_at', 'last_activity_at', 'expires_at', 'mfa_state', 'mfa_expires_at'],
   seasons: ['league_id', 'sport_id', 'name', 'start_date', 'end_date', 'status', 'version'],
   season_categories: ['season_id', 'category_id', 'competition_rule_id', 'hierarchy_order', 'type', 'eligibility_pending', 'competition_format'],
   teams: ['club_id', 'name', 'reference_number', 'status', 'version', 'created_at'],
@@ -100,6 +115,9 @@ const insert = {
   users: ['person_id', 'username', 'email', 'password_hash', 'is_active', 'must_change_password', 'failed_login_attempts', 'version', 'created_at', 'maintenance_revision'],
 };
 const update = {
+  mfa_factors: ['encrypted_secret', 'last_step', 'pending_secret', 'pending_id', 'pending_expires_at', 'pending_session_hash', 'revision', 'failed_attempts', 'blocked_until'],
+  mfa_recovery_codes: ['consumed_at'],
+  brackets: ['winner_id','team_a_id','team_b_id'],
   password_recovery_budgets: ['window_start','hits'],
   matches: ['status_id', 'version', 'venue_id', 'starts_at', 'ends_at', 'reserved_until'],
   venue_loans: ['status', 'reviewed_by', 'reviewed_at', 'review_reason', 'approved_by', 'approved_at', 'owner_decision', 'owner_reviewed_by', 'owner_reviewed_at', 'owner_review_reason'],
@@ -129,7 +147,7 @@ const update = {
   club_officers: ['person_id', 'signature_file_id'],
   groups: ['name'],
   role_permissions: ['context_only'],
-  sessions: ['revoked_at', 'last_activity_at', 'expires_at'],
+  sessions: ['revoked_at', 'last_activity_at', 'expires_at', 'mfa_state', 'mfa_expires_at'],
   seasons: ['name', 'start_date', 'end_date', 'version', 'status', 'team_registration_closed_at', 'competition_starts_at', 'closed_at'],
   season_categories: ['competition_rule_id', 'hierarchy_order', 'type', 'competition_format',
     'player_policy', 'minimum_age', 'maximum_age', 'age_cutoff_date', 'eligibility_pending'],
@@ -150,11 +168,35 @@ lock.push('player_identity_corrections');
 read.push('referee_presentations');
 read.push('guardian_consents');
 read.push('referee_presentation_credentials');
+read.push('player_credentials');
+insert.player_credentials=['id','registration_id','season_id','photo_file_id','version','source_hash','reference_number','verification_token_hash','snapshot','image_data','generated_by','created_at','valid_until'];
 lock.push('referee_presentations');
 // PDGLD-147: solamente captura privada; sin escritura en resultados, clasificación o estados.
 read.push('lineups','player_period_participations','match_report_syncs','event_types','standing_entries');
 readColumns.standing_entries = ['id','standing_version_id','season_team_id','points','rank','score_for'];
-readColumns.standing_versions.push('season_id','calculation_data');
+// Portal: el backend verifica la autorización por liga y proyecta solo la copia publicada.
+// La lectura anónima nunca consulta la cédula privada directamente.
+insert.publications = ['league_id','season_id','type','match_id','status','public_data','source_ref','created_by','reviewed_by','published_by','published_at','previous_publication_id','created_at'];
+update.publications = ['status','reviewed_by','published_by','published_at','previous_publication_id','withdrawn_by','withdrawn_at','withdrawal_reason'];
+read.push('match_report_corrections');
+readColumns.match_report_corrections = ['id','match_report_id','previous_version','previous_values','new_values','authorized_by','reason'];
+insert.match_report_corrections = ['id','match_report_id','previous_version','previous_values','new_values','authorized_by','reason'];
+update.match_results = ['home_score','away_score','version','validated_by','reason'];
+readColumns.standing_versions.push('status');
+for (const [table, columns] of Object.entries({
+  match_reports: ['id','match_id','version','status','source','captured_by','confirmed_at','draft_data','home_captain_signature_file_id','away_captain_signature_file_id'],
+  match_events: ['id','event_type_id','match_report_id','season_team_id','lineup_id','outgoing_lineup_id','period_number','minute','second','description'],
+  matches: ['id','number','version','season_id','starts_at','ends_at','reserved_until','deleted_at','matchday_id','group_id','stage_id','status_id','home_team_id','away_team_id','venue_id','schedule_proposal_id'],
+  seasons: ['id','league_id','name','sport_id','status','start_date','end_date','version','team_registration_closed_at','competition_starts_at','closed_at'], groups: ['id','season_category_id','season_id','name'],
+  season_categories: ['id','category_id','season_id','competition_rule_id','type','eligibility_pending','player_policy','hierarchy_order','competition_format','minimum_age','maximum_age','age_cutoff_date'], categories: ['id','name','league_id','sport_id'], teams: ['id','name','club_id','status','reference_number'], venues: ['id','name','league_id','code','address','features','is_active','is_league_sports_complex','owner_club_id','match_duration_minutes','buffer_minutes'],
+  match_results: ['id','match_id','home_score','away_score','version'], leagues: ['id','name','is_active','timezone'], sports: ['id','code'],
+  event_types: ['id','name','code','sport_id','requires_disciplinary_case'], lineups: ['id','match_report_id','registration_id','season_team_id','jersey_number','is_starter'],
+  player_registrations: ['id','person_id','season_id','season_team_id','reference_number','jersey_number','status','withdrawn_at','registered_at','identity_review_status'], season_teams: ['id','team_id','club_id','season_id','season_category_id','group_id','status','enrolled_by','enrolled_at','enrollment_key','enrollment_hash'], people: ['id','first_name','paternal_surname','maternal_surname','birth_date','curp','identity_version'],
+})) readColumns[table] = [...new Set([...(readColumns[table] ?? []),...columns])];
+// Validación oficial: el servidor comprueba autorización y vigencia antes de actualizar.
+// El entorno Preview existente requiere volver a aplicar este plan con su cuenta administradora.
+readColumns.standing_versions.push('season_id','calculation_data','validated_by');
+update.standing_versions = ['status','validated_by'];
 readColumns.match_results.push('validated_by');
 insert.match_results = ['match_id','home_score','away_score','source','validated_by','offending_team_id','reason','counts_in_standings','validated_at','version'];
 insert.standing_versions = ['season_id','group_id','matchday_id','competition_rule_id','version_number','input_fingerprint','calculation_data'];
@@ -185,7 +227,40 @@ readColumns.season_breaks.push('starts_at','ends_at','reason');
 readColumns.venue_loans.push('venue_id','club_id','status','approved_by','approved_at');
 export const schedulingLoanWindowColumns = Object.freeze(['requested_by','requested_windows']);
 insert.schedule_proposals = ['id','season_id','matchday_id','created_by','competition_rule_id','parameters','conflicts','created_at','status','version'];
+// PDGLD-176: backend de cargos, sin mutación del origen.
+read.push('charge_concepts');
+readColumns.billing_plans = ['id','season_id','club_id','season_team_id','charge_concept_id','amount','frequency','starts_at','ends_at','created_by'];
+insert.billing_plans = ['season_id','club_id','season_team_id','charge_concept_id','amount','frequency','starts_at','ends_at','created_by'];
+insert.charges = ['season_id','club_id','season_team_id','charge_concept_id','amount','currency','issued_on','due_on','period_start_date','period_end_date','billing_plan_id','created_by','version'];
+update.charges = ['amount','due_on','version'];
+insert.audit_logs.push('correlation_id');
+lock.push('billing_plans');
+read.push('billing_automation_policies');
+insert.billing_automation_policies = ['id','season_id','kind','revision','enabled','amount','due_days','first_matchday','last_matchday','created_by','reason','request_hash'];
+insert.charges.push('automation_source','automation_policy_id','sanction_id');
+// PDGLD-178: movimientos inmutables. Son ACL del backend; RF22 sigue autorizando
+// a la persona y su ámbito en cada operación y consulta de comprobantes.
+insert.payments = ['id','charge_id','reference_number','amount','paid_at','method','receipt_file_id','recorded_by','external_reference','replaces_payment_id','created_at'];
+insert.payment_voids = ['id','payment_id','reason','authorized_by','created_at'];
+read.push('payment_submissions','billing_bank_accounts');
+insert.payment_submissions=['id','charge_id','submitted_by','input_hash','amount','paid_on','external_reference','receipt_file_id','reason','created_at','status'];
+update.payment_submissions=['status','reviewed_by','reviewed_at','review_reason','review_key','review_hash','payment_id'];
+lock.push('payment_submissions');
+insert.billing_bank_accounts=['league_id','bank','beneficiary','clabe','revision','updated_by','updated_at'];
+update.billing_bank_accounts=['bank','beneficiary','clabe','revision','updated_by','updated_at'];
+readColumns.competition_stages.push('format');
+// Aprobación del calendario existente: materializa partidos dentro de su transacción.
+insert.matches = ['season_id','group_id','matchday_id','number','home_team_id','away_team_id','venue_id','starts_at','ends_at','reserved_until','status_id','schedule_proposal_id'];
 export const runtimePrivileges = Object.freeze({ read, readColumns, insert, update, remove, lock });
+// Las llaves crean partidos vinculados a una fase; agregarlo después de los
+// planes de programación para que ninguna configuración posterior lo sustituya.
+insert.matches.push('stage_id');
+// Resoluciones: solo las columnas que escribe el servicio. La autorización por
+// persona, liga y separación de funciones permanece en el servidor.
+insert.disciplinary_rulings = ['id','case_id','version_number','replaces_ruling_id','decided_by','issued_at','decision','reason'];
+insert.sanctions = ['ruling_id','article_id','sanction_type_id','registration_id','season_team_id','starts_at','ends_at','quantity','amount','blocks_participation'];
+update.disciplinary_cases = ['status'];
+lock.push('disciplinary_rulings');
 const literal = value => `'${value.replaceAll("'", "''")}'`;
 const array = values => `ARRAY[${values.map(literal).join(',')}]::text[]`;
 
@@ -312,6 +387,7 @@ BEGIN
     THEN RAISE EXCEPTION 'Otra política permite modificar una tabla de solo bloqueo: %',spec.name; END IF;
   END LOOP;
   GRANT EXECUTE ON FUNCTION sports_management.get_entity_season(text,uuid),sports_management.get_role_code(uuid),sports_management.player_participation_now() TO gestor_ligas_preview;
+  GRANT EXECUTE ON FUNCTION sports_management.get_sanction_type_code(uuid) TO gestor_ligas_preview;
   GRANT EXECUTE ON FUNCTION sports_management.maintenance_has_references(text,uuid) TO gestor_ligas_preview;
   GRANT EXECUTE ON FUNCTION sports_management.referee_assignment_blockers(uuid,uuid,uuid),sports_management.referee_assignment_effective(uuid),sports_management.closed_identity_reader_block(uuid),sports_management.get_match_status_code(uuid) TO gestor_ligas_preview;
   IF has_table_privilege(runtime_oid,'public._prisma_migrations','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')

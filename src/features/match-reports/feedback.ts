@@ -1,4 +1,5 @@
 const messages: Record<string, string> = {
+  PLAYER_CREDENTIAL_CONFIRMATION_REQUIRED: "Abre la credencial vigente de cada convocado y confirma su identidad antes de sellar la alineación. Si cambió una versión, actualiza la consulta; tu captura se conserva.",
   STANDINGS_RULES_INCOMPLETE: "La liga debe aprobar la puntuación y los criterios de desempate antes de confirmar la cédula. El borrador permanece guardado.",
   NO_SHOW_ACTION_REQUIRED: "Usa Registrar incomparecencia para enviar esta captura; o retira la selección para continuar con la cédula normal.",
   NO_SHOW_STATE_INVALID: "La incomparecencia solo puede registrarse antes de iniciar el partido y bloquear las alineaciones.",
@@ -27,6 +28,9 @@ const messages: Record<string, string> = {
   CLOCK_PHASE_CONFLICT: "El periodo del reloj cambió. Consulta la cédula vigente antes de reintentar.",
   CLOCK_ALREADY_STARTED: "El reloj ya fue iniciado. Consulta la captura actual.",
   CLOCK_STILL_RUNNING: "Termina el segundo tiempo antes de solicitar el cierre de la cédula.",
+  PLAYOFF_EXTRA_TIME_REQUIRED: "La serie sigue empatada. Registra los dos tiempos extra antes de confirmar la cédula.",
+  PLAYOFF_EXTRA_TIME_NOT_REQUIRED: "El tiempo extra solo se inicia en la última vuelta de una llave empatada cuyo reglamento lo exige.",
+  EXTRA_TIME_NOT_ELAPSED: "Cada tiempo extra debe completar 15 minutos, más la compensación que haya indicado el árbitro.",
   CLOCK_NOT_STARTED: "Inicia el reloj del partido antes de registrar esta acción.",
   LINEUPS_LOCKED: "El once inicial ya está guardado y no se puede modificar. Registra los cambios como eventos del partido.",
   LINEUPS_NOT_LOCKED: "Confirma y guarda primero las alineaciones con Continuar antes de registrar el partido.",

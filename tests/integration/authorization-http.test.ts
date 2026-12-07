@@ -15,7 +15,7 @@ test("PDGLD-56: autorización HTTP y revocación con la misma sesión", {
   assert.ok(
     ["localhost", "127.0.0.1", "[::1]"].includes(target.hostname),
   );
-  assert.ok(["5432", "5433"].includes(target.port || "5432"));
+  assert.ok(["5432", "5433"].includes(target.port || "5432") || (["55415", "55417"].includes(process.env.AUTH_TEST_POSTGRES_PORT ?? "") && target.port === process.env.AUTH_TEST_POSTGRES_PORT));
   assert.match(target.pathname, /^\/pdgld48_test_[a-f0-9]{16}$/);
   assert.equal(target.search, "");
   assert.equal(target.hash, "");

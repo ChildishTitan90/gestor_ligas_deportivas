@@ -12,6 +12,10 @@
 
 # testing
 /coverage
+/.audit-screenshots/
+/.artifacts/
+/docs/validation/images/
+/docs/validation/pdgld151/*.png
 
 # next.js
 /.next/

@@ -1,10 +1,13 @@
 import { randomBytes } from "node:crypto";
+import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import pg from "pg";
 import { PREVIEW_MARKER, provisionPreviewRuntime } from "./preview/runtime-plan.mjs";
 
 const nonce = randomBytes(8).toString("hex");
+const major = process.argv.find(arg => arg.startsWith('--postgres='))?.split('=')[1] ?? '15';
+assert.ok(['15', '17'].includes(major));
 const name = `pdgld135-preview-${nonce}`;
 const database = `pdgld48_test_${nonce}`;
 const password = randomBytes(24).toString("hex");
@@ -13,7 +16,7 @@ let created = false;
 let client;
 try {
   docker(["run", "-d", "--name", name, "-e", "POSTGRES_HOST_AUTH_METHOD=trust", "-e", `POSTGRES_DB=${database}`,
-    "-p", "127.0.0.1::5432", "postgres:15"]);
+    "-p", "127.0.0.1::5432", `postgres:${major}`]);
   created = true;
   const port = docker(["port", name, "5432/tcp"]).split(":").at(-1);
   const adminUrl = `postgresql://postgres:synthetic@127.0.0.1:${port}/${database}`;
@@ -31,6 +34,10 @@ try {
   await client.query(await readFile("tests/integration/scheduling-fixtures.sql", "utf8"));
   await client.query(`
     SELECT set_config('app.user_id',actor::text,false), set_config('app.reason','Fixture Preview sintetico',false) FROM public.scheduling_fixture;
+    INSERT INTO sports_management.permissions(module,action) VALUES ('competitions','READ') ON CONFLICT DO NOTHING;
+    INSERT INTO sports_management.role_permissions(role_id,permission_id,context_only)
+      SELECT ur.role_id,p.id,true FROM public.scheduling_fixture f JOIN sports_management.user_roles ur ON ur.user_id=f.actor
+      JOIN sports_management.permissions p ON p.module='competitions' AND p.action='READ' ON CONFLICT DO NOTHING;
     INSERT INTO sports_management.role_permissions(role_id,permission_id,context_only)
       SELECT r.id,p.id,true FROM sports_management.roles r CROSS JOIN sports_management.permissions p
       WHERE r.code='SCHEDULER' AND p.module='scheduling' AND p.action IN ('READ','UPDATE') ON CONFLICT DO NOTHING;

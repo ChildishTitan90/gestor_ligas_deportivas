@@ -59,7 +59,8 @@ export function SessionActivity() {
         if (!response.ok) throw new Error("SESSION_UNAVAILABLE");
         const session = await response.json();
         if (stopped) return;
-        const publicPage = ["/", "/futbol", "/login", "/email-change/confirm"].includes(window.location.pathname);
+        const publicPage = ["/", "/futbol", "/login", "/email-change/confirm", "/verify/player-credentials"].includes(window.location.pathname) ||
+          /^\/verify\/player-credentials\/[^/]+\/?$/.test(window.location.pathname);
         const sessionState = session?.user?.id ? `${session.user.id}:${Boolean(session.user.mustChangePassword)}` : null;
         const changed = lastSessionState.current !== undefined && lastSessionState.current !== sessionState;
         lastSessionState.current = sessionState;
@@ -79,7 +80,14 @@ export function SessionActivity() {
           // Solo abandonar una sesión que este monitor había visto autenticada.
           // Un espectador puede seguir en el portal si su sesión anterior vence.
           if (reportCapture) window.dispatchEvent(new Event("report-session-expired"));
-          else if (wasAuthenticated.current && !publicPage) window.location.replace("/login");
+          else {
+            // A confirmed MFA operation revokes this session before displaying its
+            // one-time receipt. Keep that in-memory delivery until acknowledgement.
+            // This is presentation only: every server/API authorization still fails.
+            const mfaReceipt = ["/account/security", "/two-factor"].includes(window.location.pathname) &&
+              !!document.querySelector('[data-mfa-revocation-receipt="true"]');
+            if (wasAuthenticated.current && !publicPage && !mfaReceipt) window.location.replace("/login");
+          }
           wasAuthenticated.current = false;
           return;
         }

@@ -84,6 +84,12 @@ export async function verifyPreviewRuntime(client) {
       FROM sports_management.match_results LIMIT 0`);
     await client.query(`SELECT id,group_id,matchday_id,competition_rule_id,version_number,status,calculated_at,input_fingerprint
       FROM sports_management.standing_versions LIMIT 0`);
+    const stageGrant=await client.query("SELECT has_column_privilege(current_user,'sports_management.matches','stage_id','INSERT') AS allowed");
+    assert.equal(stageGrant.rows[0].allowed,true,'Preview debe poder vincular partidos a una fase de liguilla');
+    // Solo la validación oficial puede escribir estos campos desde el servidor.
+    await client.query('UPDATE sports_management.standing_versions SET status=status,validated_by=validated_by WHERE false');
+    // La corrección oficial del marcador también tiene permiso acotado de escritura.
+    await client.query('UPDATE sports_management.match_results SET home_score=home_score WHERE false');
     await client.query(`INSERT INTO sports_management.player_documents(registration_id,document_type_id,file_id,status)
       SELECT gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),'PENDING' WHERE false`);
     await client.query(`INSERT INTO sports_management.audit_logs(id,user_id,action,table_name,entity_id)
@@ -107,8 +113,10 @@ export async function verifyPreviewRuntime(client) {
       'DELETE FROM sports_management.match_results',
       'SELECT * FROM sports_management.imports',
       'SELECT * FROM sports_management.official_documents',
-      'UPDATE sports_management.match_results SET home_score=home_score WHERE false',
-      'UPDATE sports_management.standing_versions SET status=status WHERE false',
+      'UPDATE sports_management.standing_versions SET input_fingerprint=input_fingerprint WHERE false',
+      'UPDATE sports_management.standing_versions SET calculation_data=calculation_data WHERE false',
+      'UPDATE sports_management.standing_versions SET version_number=version_number WHERE false',
+      'DELETE FROM sports_management.standing_versions WHERE false',
       'TRUNCATE sports_management.groups',
       'CREATE TABLE sports_management.preview_forbidden(id uuid)',
       'UPDATE sports_management.teams SET club_id=club_id',

@@ -17,7 +17,7 @@ export async function verifyRefereeingHttp(c:{db:pg.Client;actors:Record<string,
   const rows=await clients.comision.request(`/api/referees?league=${c.league}&season=${c.season}`);assert.equal(rows.status,200);const workspace=await rows.json();
   assert.ok(workspace.data.referees.some((r:{id:string})=>r.id===c.referee));
   const ref=workspace.data.referees.find((r:{id:string})=>r.id===c.referee);
-  await mutateRefereeing(c.actors.comision,command("availability",{refereeId:c.referee,expectedVersion:ref.version,startsAt:"2026-12-05T00:00:00Z",endsAt:"2026-12-11T00:00:00Z",available:true}));
+  await mutateRefereeing(c.actors.comision,command("availability",{refereeId:c.referee,expectedVersion:ref.version,startsAt:"2027-06-05T00:00:00Z",endsAt:"2027-06-11T00:00:00Z",available:true}));
   const match=await c.newMatch(),proposalCommand=command("propose",{matchId:match,refereeId:c.referee,expectedMatchVersion:1});
   const proposalResponse=await post("programador",proposalCommand);assert.equal(proposalResponse.status,200);const proposal=await proposalResponse.json();
   const matchPath=`/matches/${match}/lineup`;
