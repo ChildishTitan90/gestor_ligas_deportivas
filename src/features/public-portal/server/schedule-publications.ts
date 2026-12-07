@@ -55,12 +55,12 @@ export async function syncPublishedScheduleInTransaction(tx: Prisma.TransactionC
   catch (error) { if (!(error instanceof SchedulePublicationError) || error.code !== "APPROVED_SCHEDULE_REQUIRED") throw error; }
   await tx.$queryRaw`SELECT set_config('app.user_id', ${actorId}, true), set_config('app.reason', 'Sincronizar cambio oficial de programación pública', true)`;
   if (!current) {
-    await tx.publications.update({ where: { id: previous.id }, data: { status: "WITHDRAWN" } });
+    await tx.publications.update({ where: { id: previous.id }, data: { status: "WITHDRAWN" }, select: { id: true } });
     return null;
   }
   if (current.leagueId !== previous.league_id || current.seasonId !== previous.season_id) throw new SchedulePublicationError("PUBLICATION_CONTEXT_CHANGED");
   if (sameSource(previous.public_data, current.snapshot) && previous.public_data && (previous.public_data as unknown as ScheduleSnapshot).match?.status !== "En vivo · datos provisionales") return previous.id;
-  await tx.publications.update({ where: { id: previous.id }, data: { status: "WITHDRAWN" } });
+  await tx.publications.update({ where: { id: previous.id }, data: { status: "WITHDRAWN" }, select: { id: true } });
   const updated = await tx.publications.create({ data: { league_id: current.leagueId, season_id: current.seasonId, match_id: matchId, type: "SCHEDULE", status: "PUBLISHED",
     public_data: current.snapshot as unknown as Prisma.InputJsonValue, source_ref: current.snapshot.source, previous_publication_id: previous.id, created_by: previous.created_by, reviewed_by: previous.reviewed_by,
     published_by: previous.published_by, published_at: new Date() }, select: { id: true } });
@@ -102,7 +102,7 @@ export async function advanceSchedulePublication(actorId: string, publicationId:
     await tx.$queryRaw`SELECT set_config('app.user_id', ${actorId}, true), set_config('app.reason', ${action === "approve" ? "Aprobar programación pública" : "Publicar programación aprobada"}, true)`;
     const previous = action === "publish" ? await tx.publications.findFirst({ where: { match_id: row.match_id, type: "SCHEDULE", published_at: { not: null } }, orderBy: { published_at: "desc" }, select: { id: true } }) : null;
     if (action === "publish") await tx.publications.updateMany({ where: { match_id: row.match_id, type: "SCHEDULE", status: "PUBLISHED" }, data: { status: "WITHDRAWN" } });
-    await tx.publications.update({ where: { id: row.id }, data: action === "approve" ? { status: "REVIEW", reviewed_by: actorId } : { status: "PUBLISHED", published_by: actorId, published_at: new Date(), previous_publication_id: previous?.id ?? null } });
+    await tx.publications.update({ where: { id: row.id }, data: action === "approve" ? { status: "REVIEW", reviewed_by: actorId } : { status: "PUBLISHED", published_by: actorId, published_at: new Date(), previous_publication_id: previous?.id ?? null }, select: { id: true } });
     return row.id;
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 }
@@ -149,7 +149,7 @@ export async function syncLiveScheduleInTransaction(tx: Prisma.TransactionClient
   const next: ScheduleSnapshot = { ...stored, source: { ...stored.source, matchVersion: current.version, liveReportId: presentation.report.id, liveReportVersion: presentation.report.version },
     match: { ...stored.match, ...live, status: "En vivo · datos provisionales", updatedAt: now.toISOString() } };
   await tx.$queryRaw`SELECT set_config('app.user_id', ${actorId}, true), set_config('app.reason', 'Actualizar cronología provisional autorizada', true)`;
-  await tx.publications.update({ where: { id: previous.id }, data: { status: "WITHDRAWN" } });
+  await tx.publications.update({ where: { id: previous.id }, data: { status: "WITHDRAWN" }, select: { id: true } });
   const created = await tx.publications.create({ data: { league_id: previous.league_id, season_id: previous.season_id, match_id: matchId, type: "SCHEDULE", status: "PUBLISHED",
     public_data: next as unknown as Prisma.InputJsonValue, source_ref: next.source, previous_publication_id: previous.id, created_by: previous.created_by, reviewed_by: previous.reviewed_by,
     published_by: previous.published_by, published_at: now }, select: { id: true } });

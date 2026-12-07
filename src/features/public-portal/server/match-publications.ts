@@ -163,7 +163,7 @@ export async function approveMatchPublication(actorId: string, publicationId: st
     if (publication.status === "REVIEW") return publication.id;
     if (publication.status !== "DRAFT") throw new MatchPublicationError("PUBLICATION_STATE_CHANGED");
     await tx.$queryRaw`SELECT set_config('app.user_id', ${actorId}, true), set_config('app.reason', 'Aprobar revisión del resultado oficial', true)`;
-    await tx.publications.update({ where: { id: publication.id }, data: { status: "REVIEW", reviewed_by: actorId } });
+    await tx.publications.update({ where: { id: publication.id }, data: { status: "REVIEW", reviewed_by: actorId }, select: { id: true } });
     return publication.id;
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 }
@@ -184,7 +184,7 @@ export async function publishMatchPublication(actorId: string, publicationId: st
     const previous = await tx.publications.findFirst({ where: { match_id: publication.match_id, type: "RESULTS", published_at: { not: null } }, orderBy: { published_at: "desc" }, select: { id: true } });
     await tx.$queryRaw`SELECT set_config('app.user_id', ${actorId}, true), set_config('app.reason', 'Publicar resultado oficial aprobado', true)`;
     await tx.publications.updateMany({ where: { match_id: publication.match_id, type: "RESULTS", status: "PUBLISHED" }, data: { status: "WITHDRAWN" } });
-    await tx.publications.update({ where: { id: publication.id }, data: { status: "PUBLISHED", published_by: actorId, published_at: new Date(), previous_publication_id: previous?.id ?? null } });
+    await tx.publications.update({ where: { id: publication.id }, data: { status: "PUBLISHED", published_by: actorId, published_at: new Date(), previous_publication_id: previous?.id ?? null }, select: { id: true } });
     return publication.id;
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 }
