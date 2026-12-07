@@ -1,0 +1,27 @@
+17.12 (Debian 17.12-1.pgdg13+1)
+Migraciones aplicadas en PostgreSQL desechable.
+▶ expedientes y resoluciones contra PostgreSQL desechable
+  ✔ descarga privada: PostgreSQL real, integridad, alcance y acuse (667.915ms)
+  ✔ lista real acotada, búsqueda y acceso directo a otra liga (143.9018ms)
+  ✔ sin autoridad o separación de funciones no hay resolución (405.2014ms)
+  ✔ regla pendiente y modificación no autorizada se rechazan en servidor (205.6027ms)
+  ✔ reglas pendientes y artículos ajenos o no confirmados bloquean propuestas (625.8253ms)
+  ✔ catálogo aprobado inmutable y versión nueva de cédula invalidan captura anterior (125.5236ms)
+  ✔ cédula sin confirmar y expediente de temporada incompatible no generan propuesta (191.4267ms)
+  ✔ fallo después de insertar resolución revierte sanción, estado e historial (244.4833ms)
+  ✔ validación atómica, reenvío concurrente y acuse real (229.6115ms)
+  ✔ rechazar persiste motivo sin sanción ni cierre; versión obsoleta se rechaza (154.2465ms)
+  ✔ validar/modificar/rechazar conservan fuente, motivo y responsable tras cambiar catálogo (717.7215ms)
+  ✔ dos decisiones distintas simultáneas: una gana y la otra queda obsoleta (195.7018ms)
+  ✔ fallo al guardar el acuse final revierte todo y permite reintentar la misma operación (241.214ms)
+  ✔ multa y baja: referencia única sin cargos, pagos ni bajas automáticas (618.6471ms)
+✔ expedientes y resoluciones contra PostgreSQL desechable (5016.6058ms)
+ℹ tests 15
+ℹ suites 0
+ℹ pass 15
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6922.3682
+
