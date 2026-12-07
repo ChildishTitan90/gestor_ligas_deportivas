@@ -1,6 +1,7 @@
 import type { ReportDemoData } from "@/features/match-reports/types";
 import { keeperKit, teamTactics } from "@/features/match-reports/tactics";
 import type { PublicMatch } from "./components/football-portal";
+import { projectLiveReport } from "./live-projection";
 
 /** Allowlist para copiar una cédula oficial a una publicación; nunca expone el borrador completo. */
 export function projectConfirmedReport(data: ReportDemoData): Pick<PublicMatch, "events" | "lineups" | "pitches"> {
@@ -17,6 +18,27 @@ export function projectConfirmedReport(data: ReportDemoData): Pick<PublicMatch, 
     const player = playerName(event.playerId);
     return [{ id: event.id, minute: event.minute, ...(event.second == null ? {} : { second: event.second }), code: event.typeCode, label, team, ...(player ? { player } : {}) }];
   }).sort((a, b) => (a.minute ?? Number.MAX_SAFE_INTEGER) - (b.minute ?? Number.MAX_SAFE_INTEGER));
+  return { events, ...projectLineups(data) };
+}
+
+/** El sello de la cédula fija los titulares antes del inicio; la copia pública
+ * sigue limitada a los campos deportivos autorizados por la publicación. */
+export function projectSealedLineups(data: ReportDemoData): Pick<PublicMatch, "lineups" | "pitches"> {
+  if (data.report.status !== "DRAFT" || !data.report.lineupsLock || !["CONFIRMED", "IN_PROGRESS"].includes(data.match.status.code)) {
+    throw new Error("SEALED_LINEUPS_REQUIRED");
+  }
+  return projectLineups(data);
+}
+
+export function projectPublishedScheduleReport(previous: PublicMatch, data: ReportDemoData): PublicMatch {
+  const lineups = projectSealedLineups(data);
+  if (data.match.status.code === "IN_PROGRESS") return { ...previous, ...lineups, ...projectLiveReport(data), status: "En vivo · datos provisionales" };
+  const { homeScore: _homeScore, awayScore: _awayScore, events: _events, ...schedule } = previous;
+  return { ...schedule, ...lineups, status: "Programado" };
+}
+
+function projectLineups(data: ReportDemoData): Pick<PublicMatch, "lineups" | "pitches"> {
+  const playerName = (id: string | null) => data.players.find(player => player.id === id)?.name ?? null;
   const lineup = (teamId: string) => data.report.lineups.filter(row => row.selected && row.starter && data.players.some(player => player.id === row.playerId && player.teamId === teamId)).map(row => {
     const name = playerName(row.playerId)!;
     return row.matchJersey == null ? name : `${row.matchJersey} · ${name}`;
@@ -31,5 +53,5 @@ export function projectConfirmedReport(data: ReportDemoData): Pick<PublicMatch, 
       return [{ x: slot.x, y: slot.y, name, jersey, goalkeeper: index === 0 }];
     }) };
   };
-  return { events, lineups: { home: lineup(data.match.home.id), away: lineup(data.match.away.id) }, pitches: { home: pitch(data.match.home.id), away: pitch(data.match.away.id) } };
+  return { lineups: { home: lineup(data.match.home.id), away: lineup(data.match.away.id) }, pitches: { home: pitch(data.match.home.id), away: pitch(data.match.away.id) } };
 }

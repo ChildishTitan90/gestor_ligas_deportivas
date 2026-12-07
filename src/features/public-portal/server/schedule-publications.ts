@@ -1,11 +1,12 @@
 import "server-only";
+import { isDeepStrictEqual } from "node:util";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { getPrisma } from "@/server/db/prisma";
 import { AuthorizationError } from "@/server/auth/authorization";
 import type { PublicMatch } from "../components/football-portal";
 import type { ReportDemoData } from "@/features/match-reports/types";
-import { projectLiveReport } from "../live-projection";
+import { projectPublishedScheduleReport } from "../report-projection";
 import { publicationSourceMatches } from "./publication-versions";
 import { assertPortalAuthority, portalGrants } from "./portal-access";
 
@@ -131,9 +132,10 @@ export async function listSchedulePublicationsForActor(actorId: string) {
   return rows.flatMap(row => { const data = row.public_data as unknown as ScheduleSnapshot; return data?.match ? [{ id: row.id, leagueId: row.league_id, status: row.status, createdAt: row.created_at.toISOString(), match: data.match, includeVenue: data.policy?.venue !== false, liveEvents: data.policy?.liveEvents === true }] : []; });
 }
 
-/** Guarda una nueva copia pública solo si el partido ya tenía autorización para mostrar eventos provisionales. */
+/** Publica titulares cerrados antes del inicio y eventos guardados durante el juego,
+ * únicamente si la liga ya autorizó el seguimiento público de este partido. */
 export async function syncLiveScheduleInTransaction(tx: Prisma.TransactionClient, actorId: string, presentation: ReportDemoData) {
-  if (presentation.match.status.code !== "IN_PROGRESS" || presentation.report.status !== "DRAFT") return null;
+  if (!["CONFIRMED", "IN_PROGRESS"].includes(presentation.match.status.code) || presentation.report.status !== "DRAFT" || !presentation.report.lineupsLock) return null;
   const matchId = presentation.match.id;
   await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${matchId}))::text`;
   const previous = await tx.publications.findFirst({ where: { match_id: matchId, type: "SCHEDULE", status: "PUBLISHED" }, orderBy: { published_at: "desc" },
@@ -142,13 +144,14 @@ export async function syncLiveScheduleInTransaction(tx: Prisma.TransactionClient
   const stored = previous.public_data as unknown as ScheduleSnapshot;
   if (stored.policy?.liveEvents !== true || stored.match?.id !== matchId) return null;
   const current = await tx.matches.findUnique({ where: { id: matchId }, select: { season_id: true, version: true, deleted_at: true, match_statuses: { select: { code: true } } } });
-  if (!current || current.deleted_at || current.season_id !== previous.season_id || current.match_statuses.code !== "IN_PROGRESS") return null;
-  const live = projectLiveReport(presentation);
-  if (stored.match.status === "En vivo · datos provisionales" && stored.match.homeScore === live.homeScore && stored.match.awayScore === live.awayScore && JSON.stringify(stored.match.events ?? []) === JSON.stringify(live.events)) return previous.id;
+  if (!current || current.deleted_at || current.season_id !== previous.season_id || current.match_statuses.code !== presentation.match.status.code) return null;
+  const publicMatch = projectPublishedScheduleReport(stored.match, presentation);
+  if (["status", "homeScore", "awayScore", "events", "lineups", "pitches"].every(key =>
+    isDeepStrictEqual(stored.match[key as keyof PublicMatch], publicMatch[key as keyof PublicMatch]))) return previous.id;
   const now = new Date();
   const next: ScheduleSnapshot = { ...stored, source: { ...stored.source, matchVersion: current.version, liveReportId: presentation.report.id, liveReportVersion: presentation.report.version },
-    match: { ...stored.match, ...live, status: "En vivo · datos provisionales", updatedAt: now.toISOString() } };
-  await tx.$queryRaw`SELECT set_config('app.user_id', ${actorId}, true), set_config('app.reason', 'Actualizar cronología provisional autorizada', true)`;
+    match: { ...publicMatch, updatedAt: now.toISOString() } };
+  await tx.$queryRaw`SELECT set_config('app.user_id', ${actorId}, true), set_config('app.reason', 'Actualizar alineación y cronología pública autorizadas', true)`;
   await tx.publications.update({ where: { id: previous.id }, data: { status: "WITHDRAWN" }, select: { id: true } });
   const created = await tx.publications.create({ data: { league_id: previous.league_id, season_id: previous.season_id, match_id: matchId, type: "SCHEDULE", status: "PUBLISHED",
     public_data: next as unknown as Prisma.InputJsonValue, source_ref: next.source, previous_publication_id: previous.id, created_by: previous.created_by, reviewed_by: previous.reviewed_by,
