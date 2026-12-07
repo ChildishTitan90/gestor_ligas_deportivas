@@ -57,3 +57,17 @@ cuenta local de demostración sustituye esos datos.
 
 Estas pruebas locales no modificaron Preview remoto. El resultado de la nueva
 ejecución de CI se debe registrar tras subir este commit.
+
+## Segunda revisión de CI
+
+La ejecución del commit `073cf7c` mostró que la programación con rol Preview y
+RLS ya genera y recupera una propuesta en PostgreSQL 15 y 17. Los checks de
+migraciones aún fallaron más adelante: el listado de equipos para inscripción
+lee `reference_number`, ausente de la ACL de lectura de `teams`. Se agregó
+solo esa columna y una lectura explícita en la prueba de Preview.
+
+La aceptación de cédula se detuvo antes del nuevo caso de publicación: una
+prueba previa asignaba participación de primera mitad antes de iniciar el
+reloj. Ahora sella la alineación, inicia el reloj y luego guarda la
+participación. La prueba de migración de distribución ya elige una temporada
+que no esté cerrada para su ensayo reversible.

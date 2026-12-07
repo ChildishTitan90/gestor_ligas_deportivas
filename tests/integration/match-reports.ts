@@ -339,13 +339,18 @@ export async function runReportAcceptance(f: Fixture) {
       const future=await tx.matches.findUniqueOrThrow({where:{id:futureMatch},select:{id:true,version:true}});
       const reserve={...structuredClone(pre),kind:"save" as const,operationId:randomUUID(),matchId:future.id,expectedMatchVersion:future.version};
       const reserved=await prepareLineups(tx,actors.capturista,reserve);
-      const own=structuredClone(pre);own.operationId=randomUUID();own.draft.lineups[0].participationHalf=1;
+      const own=structuredClone(pre);own.operationId=randomUUID();
       const sealed=await prepareLineups(tx,actors.capturista,own);
       const start={...own,kind:"clock" as const,operationId:randomUUID(),expectedReportVersion:sealed.reportVersion,clockAction:{type:"start" as const,halfMinutes:40,breakMinutes:10}};
       const started=await prepareLineups(tx,actors.capturista,start);
       assert.equal(started.clock?.phase,"FIRST_HALF");assert.ok(started.clock?.boundaries?.firstStartedAt);
       assert.equal(started.clock?.boundaries?.firstEndedAt,undefined);
       assert.deepEqual(await prepareLineups(tx,actors.capturista,start),started);
+      // La participación empieza después de que el servidor registra la marca del reloj.
+      const participating={...structuredClone(own),kind:"save" as const,operationId:randomUUID(),
+        expectedMatchVersion:started.matchVersion,expectedReportVersion:started.reportVersion};
+      participating.draft.lineups[0].participationHalf=1;
+      await prepareLineups(tx,actors.capturista,participating);
       assert.equal((await tx.matches.findUniqueOrThrow({where:{id:match},select:{match_statuses:{select:{code:true}}}})).match_statuses.code,"IN_PROGRESS");
       const reopened=await tx.match_reports.findUniqueOrThrow({where:{id:started.reportId},select:{draft_data:true}});
       assert.equal((reopened.draft_data as {clock:{phase:string}}).clock.phase,"FIRST_HALF");
