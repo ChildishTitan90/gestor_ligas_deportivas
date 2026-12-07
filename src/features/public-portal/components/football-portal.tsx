@@ -7,8 +7,10 @@ import { ActionLink } from "@/components/ui/action-link";
 import { PublicLineup } from "./public-lineup";
 import { PublicStandings } from "./public-standings";
 import { LeagueSearch } from "./league-search";
+import type { UniformKit } from "@/features/clubs/uniform-kits";
 
-export type PublicMatch = { id: string; category: string; round: string; home: string; away: string; date: string | null; venue: string | null; status: string; updatedAt?: string; homeScore?: number | null; awayScore?: number | null; events?: { id: string; minute: number | null; second?: number; code?: string; label: string; team: string; player?: string }[]; lineups?: { home: string[]; away: string[] }; pitches?: { home: { formation: string | null; slots: { x: number; y: number; name: string; jersey: number | null }[] }; away: { formation: string | null; slots: { x: number; y: number; name: string; jersey: number | null }[] } } };
+export type PublicPitch = { formation: string | null; kit?: UniformKit | null; keeperKit?: UniformKit | null; slots: { x: number; y: number; name: string; jersey: number | null; goalkeeper?: boolean }[] };
+export type PublicMatch = { id: string; category: string; round: string; home: string; away: string; date: string | null; venue: string | null; status: string; updatedAt?: string; homeScore?: number | null; awayScore?: number | null; events?: { id: string; minute: number | null; second?: number; code?: string; label: string; team: string; player?: string }[]; lineups?: { home: string[]; away: string[] }; pitches?: { home: PublicPitch; away: PublicPitch } };
 export type PublicStanding = { position: number; team: string; pj: number; pg: number; pe: number; pp: number; gf: number; gc: number; dg: number; points: number };
 export type FootballPublication = { version: string; updatedAt: string; competition: string; season: string; matches: PublicMatch[]; standings: PublicStanding[] };
 type PortalState = { kind: "published"; data: FootballPublication } | { kind: "empty" | "error" | "denied" };

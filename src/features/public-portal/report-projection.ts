@@ -1,5 +1,5 @@
 import type { ReportDemoData } from "@/features/match-reports/types";
-import { teamTactics } from "@/features/match-reports/tactics";
+import { keeperKit, teamTactics } from "@/features/match-reports/tactics";
 import type { PublicMatch } from "./components/football-portal";
 
 /** Allowlist para copiar una cédula oficial a una publicación; nunca expone el borrador completo. */
@@ -23,12 +23,12 @@ export function projectConfirmedReport(data: ReportDemoData): Pick<PublicMatch, 
   });
   const pitch = (teamId: string) => {
     const tactics = teamTactics(data, data.report, teamId);
-    return { formation: tactics.formation, slots: tactics.slots.flatMap(slot => {
+    return { formation: tactics.formation, kit: tactics.kit, keeperKit: tactics.keeperKit ?? (tactics.kit ? keeperKit(tactics) : null), slots: tactics.slots.flatMap((slot, index) => {
       if (!slot.playerId) return [];
       const name = playerName(slot.playerId);
       if (!name) return [];
       const jersey = data.report.lineups.find(row => row.playerId === slot.playerId)?.matchJersey ?? null;
-      return [{ x: slot.x, y: slot.y, name, jersey }];
+      return [{ x: slot.x, y: slot.y, name, jersey, goalkeeper: index === 0 }];
     }) };
   };
   return { events, lineups: { home: lineup(data.match.home.id), away: lineup(data.match.away.id) }, pitches: { home: pitch(data.match.home.id), away: pitch(data.match.away.id) } };

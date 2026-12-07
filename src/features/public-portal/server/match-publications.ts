@@ -1,5 +1,6 @@
 import "server-only";
 import { Prisma } from "@prisma/client";
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { getPrisma } from "@/server/db/prisma";
 import { AuthorizationError } from "@/server/auth/authorization";
@@ -141,7 +142,7 @@ export async function proposeMatchPublication(actorId: string, matchId: string) 
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${matchId}))::text`;
     const lockedSource = await buildOfficialMatchSnapshotInTransaction(tx, matchId);
     const previous = await tx.publications.findMany({ where: { match_id: matchId, type: "RESULTS" }, select: { id: true, status: true, public_data: true }, orderBy: { created_at: "desc" } });
-    const duplicate = previous.find(row => row.status !== "WITHDRAWN" && sameSource(row.public_data, lockedSource.snapshot));
+    const duplicate = previous.find(row => row.status !== "WITHDRAWN" && sameSource(row.public_data, lockedSource.snapshot) && isDeepStrictEqual(row.public_data, lockedSource.snapshot));
     if (duplicate) return duplicate.id;
     const pending = previous.some(row => ["DRAFT", "REVIEW"].includes(row.status));
     if (pending) throw new MatchPublicationError("PENDING_PUBLICATION_EXISTS");
