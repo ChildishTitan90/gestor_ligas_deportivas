@@ -45,8 +45,8 @@ try {
   const withdrawn = await db.query("UPDATE sports_management.publications SET status='WITHDRAWN' WHERE id=$1 RETURNING id", [priorId]);
   assert.equal(withdrawn.rows[0].id, priorId);
   const inserted = await db.query(`INSERT INTO sports_management.publications
-    (league_id,type,status,public_data,source_ref,created_by,reviewed_by,published_by,published_at,previous_publication_id)
-    VALUES($1,'COMPETITION','PUBLISHED','{}','{}',$2,$3,$3,now(),$4) RETURNING id`, [leagueId, actors[0], actors[1], priorId]);
+    (league_id,type,status,public_data,source_ref,created_by,reviewed_by,published_by,published_at,previous_publication_id,created_at)
+    VALUES($1,'COMPETITION','PUBLISHED','{}','{}',$2,$3,$3,now(),$4,DEFAULT) RETURNING id`, [leagueId, actors[0], actors[1], priorId]);
   assert.equal(inserted.rowCount, 1);
   process.stdout.write('Rol limitado con RLS: UPDATE de estado e INSERT de nueva versión permitidos con retorno mínimo.\n');
 } finally {
