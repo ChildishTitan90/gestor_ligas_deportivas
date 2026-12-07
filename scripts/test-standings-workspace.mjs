@@ -49,7 +49,16 @@ async function wait(expression, message = 'Condición de navegador', timeout = 4
 }
 async function navigate(path) {
   await browser.command('Page.navigate', { url: origin + path });
-  await wait(`location.pathname === ${JSON.stringify(new URL(origin + path).pathname)} && document.readyState === 'complete'`, 'Navegación');
+  // Las páginas de Next pueden seguir cargando recursos después de que el
+  // documento y la ruta ya están disponibles; cada paso espera su contenido.
+  try {
+    await wait(`location.pathname === ${JSON.stringify(new URL(origin + path).pathname)} && document.readyState !== 'loading'`, 'Navegación');
+  } catch (error) {
+    const state = await browser.evaluate(`({ path: location.pathname, ready: document.readyState,
+      heading: document.querySelector('main h1')?.textContent?.slice(0, 100) ?? null })`);
+    console.error('Navegación de prueba:', state);
+    throw error;
+  }
 }
 async function login(username) {
   await browser.command('Network.clearBrowserCookies');

@@ -335,19 +335,21 @@ export async function runReportAcceptance(f: Fixture) {
     // Cédula actual + reserva del día siguiente. Ninguna marca futura inventada.
     await db.query("INSERT INTO sports_management.venue_availability(venue_id,starts_at,ends_at,type) SELECT venue_id,starts_at+interval '1 day',ends_at+interval '1 day','AVAILABLE' FROM sports_management.venue_availability WHERE venue_id=(SELECT venue_id FROM sports_management.matches WHERE id=$1)",[match]);
     const futureMatch=await scalar("INSERT INTO sports_management.matches(season_id,group_id,matchday_id,number,home_team_id,away_team_id,venue_id,starts_at,ends_at,reserved_until,status_id) SELECT season_id,group_id,matchday_id,'FUTURE-16',home_team_id,away_team_id,venue_id,starts_at+interval '1 day',ends_at+interval '1 day',reserved_until+interval '1 day',sports_management.get_match_status_id('CONFIRMED') FROM sports_management.matches WHERE id=$1 RETURNING id",[match]);
+    const freshPrematch=()=>{const value=command(0);value.kind="lock-lineups";value.draft.events=[];
+      value.draft.score={home:null,away:null};value.draft.lineups.forEach(row=>{row.periods=[];delete row.participationHalf;});return value;};
     await assert.rejects(getPrisma().$transaction(async tx=>{
       const future=await tx.matches.findUniqueOrThrow({where:{id:futureMatch},select:{id:true,version:true}});
-      const reserve={...structuredClone(pre),kind:"save" as const,operationId:randomUUID(),matchId:future.id,expectedMatchVersion:future.version};
+      const reserve={...freshPrematch(),kind:"save" as const,operationId:randomUUID(),matchId:future.id,expectedMatchVersion:future.version};
       const reserved=await prepareLineups(tx,actors.capturista,reserve);
-      const own=structuredClone(pre);own.operationId=randomUUID();
+      const own=freshPrematch();
       const sealed=await prepareLineups(tx,actors.capturista,own);
-      const start={...own,kind:"clock" as const,operationId:randomUUID(),expectedReportVersion:sealed.reportVersion,clockAction:{type:"start" as const,halfMinutes:40,breakMinutes:10}};
+      const start={...freshPrematch(),kind:"clock" as const,operationId:randomUUID(),expectedReportVersion:sealed.reportVersion,clockAction:{type:"start" as const,halfMinutes:40,breakMinutes:10}};
       const started=await prepareLineups(tx,actors.capturista,start);
       assert.equal(started.clock?.phase,"FIRST_HALF");assert.ok(started.clock?.boundaries?.firstStartedAt);
       assert.equal(started.clock?.boundaries?.firstEndedAt,undefined);
       assert.deepEqual(await prepareLineups(tx,actors.capturista,start),started);
       // La participación empieza después de que el servidor registra la marca del reloj.
-      const participating={...structuredClone(own),kind:"save" as const,operationId:randomUUID(),
+      const participating={...freshPrematch(),kind:"save" as const,operationId:randomUUID(),
         expectedMatchVersion:started.matchVersion,expectedReportVersion:started.reportVersion};
       participating.draft.lineups[0].participationHalf=1;
       await prepareLineups(tx,actors.capturista,participating);
