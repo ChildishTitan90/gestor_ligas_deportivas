@@ -60,16 +60,21 @@ async function navigate(path) {
     throw error;
   }
 }
-async function login(username) {
-  await browser.command('Network.clearBrowserCookies');
+async function login(username, expectedActor, { openPanel = true } = {}) {
+  await wait(`location.pathname === '/login' && document.readyState !== 'loading'`, 'Pantalla de acceso');
   const result = await browser.evaluate(`(async()=>{
     const csrf=await (await fetch('/api/auth/csrf')).json();
     const r=await fetch('/api/auth/callback/credentials',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({csrfToken:csrf.csrfToken,email:${JSON.stringify(username)},password:${JSON.stringify(fixture.password)},json:'true',callbackUrl:${JSON.stringify(origin + '/access')}})});
     const b=await r.json();return r.ok && !b.url?.includes('error=');
   })()`);
   assert.equal(result, true, 'NextAuth real debe autenticar el fixture');
-  await navigate('/access');
-  await wait(`!!document.querySelector('main h1')`);
+  const actor = await browser.evaluate(`fetch('/api/auth/session', { cache: 'no-store' }).then(r => r.json()).then(s => s.user?.id ?? null)`);
+  assert.equal(actor, expectedActor,
+    'La sesión de NextAuth debe pertenecer a la cuenta de prueba solicitada');
+  if (openPanel) {
+    await navigate('/access');
+    await wait(`!!document.querySelector('main h1')`);
+  }
 }
 async function choose(id, value, keyboard = false) {
   // La página puede mostrar HTML antes de hidratar React. Reintentar solo hasta
@@ -179,7 +184,7 @@ try {
   browser = await launchChrome(origin + '/login', { commandTimeoutMs: 45000 });
   await browser.command('Network.enable');
   await browser.command('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
-  await login('secretaria151');
+  await login('secretaria151', fixture.secretary);
   assert.equal(await browser.evaluate(`!!document.querySelector('nav[aria-label="Gestión de la liga"] a[href="/standings"]')`), true, 'Secretaría debe acceder desde el menú');
   await browser.evaluate(`document.querySelector('nav[aria-label="Gestión de la liga"] a[href="/standings"]').click()`);
   await wait(`location.pathname==='/standings' && !!document.getElementById('standing-competition')`);
@@ -220,7 +225,12 @@ try {
   await navigate(path(fixture.empty)); await wait(`document.body.textContent.includes('Grupo sin resultados oficiales')`);
   await navigate(path(fixture.filters.groupId) + '&matchdayId=' + fixture.matchdays[0]);
   await wait(`document.body.textContent.includes('Jornada 1') && document.body.textContent.includes('Vista actual sin versión guardada')`);
-  await login('fuera151'); await navigate(path(fixture.filters.groupId));
+  // Una cuenta de otra liga usa una pestaña y un perfil nuevos. El monitor de
+  // sesión del panel anterior no debe competir con el segundo inicio de sesión.
+  await browser.close();
+  browser = await launchChrome(origin + '/login', { commandTimeoutMs: 45000 });
+  await browser.command('Network.enable');
+  await login('fuera151', fixture.outsider, { openPanel: false }); await navigate(path(fixture.filters.groupId));
   await wait(`document.querySelector('[role="alert"]')?.textContent.includes('No tienes permiso')`);
   assert.equal(await browser.evaluate(`document.body.textContent.includes('Águilas') || document.body.textContent.includes('Competencia sintética Morelia')`), false, 'El ámbito ajeno no recibe datos del grupo');
   const html = await browser.evaluate(`fetch(${JSON.stringify(path(fixture.filters.groupId))}).then(r=>r.text())`);
