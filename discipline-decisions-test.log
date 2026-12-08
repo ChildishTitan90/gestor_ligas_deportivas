@@ -1,0 +1,23 @@
+Migraciones aplicadas en PostgreSQL desechable.
+▶ expedientes y resoluciones contra PostgreSQL desechable
+  ✔ descarga privada: PostgreSQL real, integridad, alcance y acuse (328.8155ms)
+  ✔ lista real acotada, búsqueda y acceso directo a otra liga (218.8369ms)
+  ✔ sin autoridad o separación de funciones no hay resolución (93.3374ms)
+  ✔ regla pendiente y modificación no autorizada se rechazan en servidor (180.2962ms)
+  ✔ reglas pendientes y artículos ajenos o no confirmados bloquean propuestas (364.3765ms)
+  ✔ catálogo aprobado inmutable y versión nueva de cédula invalidan captura anterior (79.9353ms)
+  ✔ cédula sin confirmar y expediente de temporada incompatible no generan propuesta (110.0443ms)
+  ✔ fallo después de insertar resolución revierte sanción, estado e historial (153.9983ms)
+  ✔ validación atómica, reenvío concurrente y acuse real (188.0397ms)
+  ✔ rechazar persiste motivo sin sanción ni cierre; versión obsoleta se rechaza (160.3655ms)
+  ✔ validar/modificar/rechazar conservan fuente, motivo y responsable tras cambiar catálogo (553.4096ms)
+✔ expedientes y resoluciones contra PostgreSQL desechable (2646.436ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4626.8457
+

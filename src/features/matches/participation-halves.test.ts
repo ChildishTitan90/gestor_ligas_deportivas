@@ -68,6 +68,8 @@ test("iniciar el partido actual no exige terminarlo por una reserva posterior si
  const today={...first,hasParticipation:true,boundaries:{firstStartedAt:"2026-11-18T18:00:00Z"}};
  const tomorrow={...second,startsAt:new Date("2026-11-19T18:00Z"),endsAt:new Date("2026-11-19T20:00Z"),hasParticipation:false};
  assert.equal(halfCrossingProblem(today,tomorrow),null);
+ const yesterday={...second,startsAt:new Date("2026-11-17T18:00Z"),endsAt:new Date("2026-11-17T20:00Z"),hasParticipation:false};
+ assert.equal(halfCrossingProblem(today,yesterday),null,"Una reserva anterior sin juego registrado no bloquea el inicio actual");
  assert.equal(halfCrossingProblem(tomorrow,today),"PARTICIPATION_CLOCK_REQUIRED","Evaluar el destino no ignora el antecedente en juego");
  assert.equal(halfCrossingProblem(today,{...tomorrow,hasParticipation:true}),"PARTICIPATION_CLOCK_REQUIRED","Una participación registrada sin reloj no es reserva");
  assert.equal(halfCrossingProblem({...today,boundaries:{}},tomorrow),"PARTICIPATION_CLOCK_REQUIRED","Sin inicio real no se presupone la secuencia");

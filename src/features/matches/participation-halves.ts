@@ -32,7 +32,11 @@ export function halfCrossingProblem(a: HalfContext, b: HalfContext): string | nu
     // del antecedente cuando después se intente registrar el traslado.
     const futureReservation = a.hasParticipation && !b.hasParticipation &&
       a.endsAt! <= b.startsAt! && Number.isFinite(start(a)) && start(a) < b.startsAt!.getTime();
-    if (incomplete && !provenApart && !futureReservation) return "PARTICIPATION_CLOCK_REQUIRED";
+    // Una reserva anterior sin participación registrada tampoco exige esperar
+    // el final del encuentro actual: su horario ya terminó antes de iniciarlo.
+    const pastReservation = a.hasParticipation && !b.hasParticipation &&
+      b.endsAt! <= a.startsAt! && Number.isFinite(start(a)) && start(a) >= b.endsAt!.getTime();
+    if (incomplete && !provenApart && !futureReservation && !pastReservation) return "PARTICIPATION_CLOCK_REQUIRED";
     return null;
   }
   if (a.seasonId !== b.seasonId || a.clubId !== b.clubId || a.categoryId === b.categoryId) return "PARTICIPATION_CONTEXT_CONFLICT";
