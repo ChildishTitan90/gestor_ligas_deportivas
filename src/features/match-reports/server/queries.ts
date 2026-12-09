@@ -1,4 +1,4 @@
-import {matchCredential} from "./player-credentials";
+import {matchCredentials} from "./player-credentials";
 import { effectiveCaptain } from "../captaincy";
 import "server-only";
 import type { Prisma } from "@prisma/client";
@@ -25,7 +25,7 @@ export async function readMatchLabels(tx: Prisma.TransactionClient, match: Await
   return meta;
 }
 
-export async function buildPresentation(tx: Prisma.TransactionClient, match: Awaited<ReturnType<typeof reportAccess>>, report: { id: string; version: number; status: string; confirmed_at: Date | null; draft_data?: unknown }, draft: ReportDraft, evaluation: LineupEvaluation): Promise<ReportDemoData> {
+export async function buildPresentation(tx: Prisma.TransactionClient, match: Awaited<ReturnType<typeof reportAccess>>, report: { id: string; version: number; status: string; confirmed_at: Date | null; draft_data?: unknown }, draft: ReportDraft, evaluation: LineupEvaluation, options: { offline?: boolean } = {}): Promise<ReportDemoData> {
   const meta = await readMatchLabels(tx, match);
   const season = await tx.seasons.findUniqueOrThrow({ where: { id: match.season_id }, select: { sport_id: true } });
   const catalogue = await tx.event_types.findMany({ where: { sport_id: season.sport_id }, orderBy: { code: "asc" }, select: { id: true, code: true, name: true, requires_disciplinary_case: true } });
@@ -33,7 +33,7 @@ export async function buildPresentation(tx: Prisma.TransactionClient, match: Awa
   const kits = await tx.club_affiliations.findMany({ where: { season_id: match.season_id, club_id: { in: teams.map(t => t.club_id) }, status: "APPROVED" }, select: { club_id: true, uniform_kits: true } });
   const photos = await currentPlayerPhotos(tx, evaluation.players.map(p => p.registrationId));
   const seal = await readLineupLock(tx, report.id);
-  const credentials = new Map(await Promise.all(evaluation.players.map(async p => [p.registrationId, await matchCredential(tx,p.registrationId,match.id,false,seal?draft.lineups.find(row=>row.playerId===p.registrationId&&row.selected)?.identityCredentialId:undefined)] as const)));
+  const credentials = await matchCredentials(tx,evaluation.players.map(p=>({registrationId:p.registrationId,sealedDocumentId:seal?draft.lineups.find(row=>row.playerId===p.registrationId&&row.selected)?.identityCredentialId:undefined})),match.id,options.offline);
 
   const clock = matchClockSchema.safeParse((report.draft_data as { clock?: unknown } | undefined)?.clock).data ?? null;
   const extraTimeRequired = await playoffExtraTimeRequirement(tx, match.id, draft.score);
@@ -43,7 +43,7 @@ export async function buildPresentation(tx: Prisma.TransactionClient, match: Awa
     scenario: report.status === "CONFIRMED" ? "confirmed" : "draft",
     match: { id: match.id, number: match.number, version: match.version, status: { code: match.match_statuses.code, label: match.match_statuses.name, captureAllowed: ["CONFIRMED", "IN_PROGRESS"].includes(match.match_statuses.code) && match.season.status !== "CLOSED" && report.status === "DRAFT" },
       season: meta.season, category: meta.category, group: meta.group, matchday: `Jornada ${meta.matchday}`, venue: meta.venue ?? "Cancha pendiente", startsAt: match.starts_at?.toISOString() ?? "", extraTimeRequired, home: team(match.home_team_id, meta.home), away: team(match.away_team_id, meta.away) },
-    players: evaluation.players.map(player => ({ id: player.registrationId, name: player.name, teamId: player.seasonTeamId, usualJersey: player.jerseyNumber, credential: credentials.get(player.registrationId), eligible: player.eligible, blockers: player.blockers, ...(player.halfRestriction ? { halfRestriction: player.halfRestriction } : {}), photoUrl: photos.has(player.registrationId) ? `/api/match-reports/${match.id}/players/${player.registrationId}/photo` : null })),
+    players: evaluation.players.map(player => ({ id: player.registrationId, name: player.name, teamId: player.seasonTeamId, usualJersey: player.jerseyNumber, credential: credentials.get(player.registrationId), eligible: player.eligible, blockers: player.blockers, ...(player.halfRestriction ? { halfRestriction: player.halfRestriction } : {}), photoUrl: !options.offline && photos.has(player.registrationId) ? `/api/match-reports/${match.id}/players/${player.registrationId}/photo` : null })),
     eventTypes: catalogue.map(type => ({ code: type.code, label: type.name, team: type.code === "SERIOUS_INCIDENT" ? "optional" : "required", player: ["GOAL", "OWN_GOAL", "ASSIST", "CAUTION", "SENDING_OFF", "SUBSTITUTION", "INJURY"].includes(type.code) ? "required" : "optional", opensCase: type.requires_disciplinary_case })),
     report: { id: report.id, matchId: match.id, version: report.version, status: report.status === "CONFIRMED" ? "CONFIRMED" : "DRAFT", confirmedAt: report.confirmed_at?.toISOString() ?? null, lineupsLock: seal?.lock ?? null, clock,
       persistedLineupOrder: draft.lineups.map(row => row.playerId),

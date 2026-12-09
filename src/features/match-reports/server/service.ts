@@ -3,7 +3,7 @@ import { capturedScore } from "../score";
 import "server-only";
 import { lockParticipationPeople } from "@/features/matches/server/participation-lock";
 import { isDeepStrictEqual } from "node:util";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { isTransactionConflict } from "@/server/db/transaction-conflict";
 import { getPrisma } from "@/server/db/prisma";
@@ -38,7 +38,7 @@ export function createReportWriter(effectsProvider: typeof getConfirmationEffect
     if (!parsed.success) throw new ReportError("INVALID_PAYLOAD", 400);
     for (let attempt = 0; ; attempt++) {
       try { return await getPrisma().$transaction(tx => mutateReportInTransaction(tx, actorId, parsed.data, transport, receivedAt, effectsProvider), {
-        timeout: 30000, ...(parsed.data.kind === "confirm" ? { isolationLevel: Prisma.TransactionIsolationLevel.Serializable } : {}),
+        timeout: 60000, ...(parsed.data.kind === "confirm" ? { isolationLevel: Prisma.TransactionIsolationLevel.Serializable } : {}),
       }); }
       catch (error) {
         if (!isTransactionConflict(error)) throw error;
@@ -199,14 +199,15 @@ export async function mutateReportInTransaction(tx: Prisma.TransactionClient, ac
   await tx.match_events.deleteMany({ where: { match_report_id: report.id } });
   await tx.player_period_participations.deleteMany({ where: { lineup_id: { in: old.map(row => row.id) } } });
   await tx.lineups.deleteMany({ where: { match_report_id: report.id } });
-  const lineups = new Map<string, string>();
+  const lineups = new Map(selected.map(row=>[row.playerId,randomUUID()]));
+  const participationRows: Prisma.player_period_participationsCreateManyInput[] = [];
   for (const row of selected) {
-    const lineup = await tx.lineups.create({ data: { match_report_id: report.id, registration_id: row.playerId, season_team_id: row.teamId, jersey_number: row.matchJersey, is_starter: row.starter, is_captain: draft.captains[row.teamId] === row.playerId, validated_by: actorId }, select: { id: true } });
-    lineups.set(row.playerId, lineup.id);
     const periods = participationTimesSchema.safeParse(participationPeriods(row, draft.events, clock));
     if (!periods.success) throw new ReportError("INVALID_PARTICIPATION_TIMES", 400);
-    if (periods.data.length) await tx.player_period_participations.createMany({ data: periods.data.map(p => ({ lineup_id: lineup.id, period_number: p.periodNumber, entry_minute: p.entryMinute, exit_minute: p.exitMinute })) });
+    participationRows.push(...periods.data.map(p => ({ lineup_id: lineups.get(row.playerId)!, period_number: p.periodNumber, entry_minute: p.entryMinute, exit_minute: p.exitMinute })));
   }
+  if (selected.length) await tx.lineups.createMany({data:selected.map(row=>({id:lineups.get(row.playerId)!,match_report_id:report.id,registration_id:row.playerId,season_team_id:row.teamId,jersey_number:row.matchJersey,is_starter:row.starter,is_captain:draft.captains[row.teamId]===row.playerId,validated_by:actorId}))});
+  if (participationRows.length) await tx.player_period_participations.createMany({data:participationRows});
   // Proyección SQL explícita, incluida la precisión adicional. No depende de
   // que un proceso next dev anterior haya recargado los delegados generados.
   for (const event of draft.events) await tx.$executeRaw`
@@ -280,7 +281,7 @@ export async function getReportPage(actorId: string, matchId: string) {
     const stored = report?.draft_data as unknown as { draft?: ReportDraft } | undefined;
     const draft: ReportDraft = stored?.draft ?? { lineups: [], captains: {}, events: [], score: { home: null, away: null }, remarks: "", incidents: "", signatures: {} };
     return buildPresentation(tx, match, report ?? { id: match.id, version: 0, status: "DRAFT", confirmed_at: null }, draft, evaluation);
-  }, { timeout: 30000 });
+  }, { timeout: 60000 });
 }
 
 export async function getCaptureMatches(actorId: string) {

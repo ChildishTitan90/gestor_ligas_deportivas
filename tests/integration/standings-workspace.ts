@@ -8,6 +8,8 @@ import { getPrisma } from '../../src/server/db/prisma';
 import { AuthorizationError } from '../../src/server/auth/authorization';
 import { calculateForActor } from '../../src/features/standings/server/service';
 import { getStandingWorkspaceForActor, StandingFilterError } from '../../src/features/standings/server/queries';
+import {changeStandingPublication} from '../../src/features/public-portal/server/standing-publications';
+import {readPublicFootball} from '../../src/features/public-portal/server/public-read';
 
 async function main() {
 assert.equal(process.env.STANDINGS_UI_ISOLATED, '1');
@@ -28,7 +30,7 @@ try {
   const secretary = await user('secretaria151'), outsider = await user('fuera151'), admin = await user('motor151');
   await query("SELECT set_config('app.user_id',$1,false),set_config('app.reason','PDGLD-151: fixture sintético',false)", [admin]);
   // Use the real initial RF22 catalog, not an invented Secretary permission matrix.
-  for (const grant of INITIAL_PERMISSION_GRANTS.filter(g => ['SECRETARY', 'SUPERADMIN'].includes(g.roleCode))) {
+  for (const grant of INITIAL_PERMISSION_GRANTS.filter(g => ['SECRETARY', 'SUPERADMIN','SCHEDULER','EXECUTIVE_PRESIDENT'].includes(g.roleCode))) {
     const permission = await id('INSERT INTO sports_management.permissions(module,action) VALUES($1,$2) ON CONFLICT(module,action) DO UPDATE SET module=excluded.module RETURNING id', [grant.module, grant.action]);
     await query('INSERT INTO sports_management.role_permissions(role_id,permission_id,context_only) SELECT id,$2,$3 FROM sports_management.roles WHERE code=$1 ON CONFLICT DO NOTHING', [grant.roleCode, permission, grant.contextOnly]);
   }
@@ -100,7 +102,37 @@ try {
   await query("UPDATE sports_management.user_roles SET starts_at=now()-interval '2 days',ends_at=now()-interval '1 day' WHERE id=$1", [assignment]);
   await assert.rejects(getStandingWorkspaceForActor(secretary, filters), AuthorizationError);
   await query('UPDATE sports_management.user_roles SET ends_at=NULL WHERE id=$1', [assignment]);
-  writeFileSync(process.env.STANDINGS_MANIFEST!, JSON.stringify({ secretary, outsider, password, filters, pending, empty, matchdays: days }), { mode: 0o600 });
+  const scheduler=await user('programador_publicacion'),president=await user('presidencia_publicacion'),foreignPresident=await user('presidencia_ajena');
+  for(const [actor,role,league] of [[scheduler,'SCHEDULER',competitionId],[president,'EXECUTIVE_PRESIDENT',competitionId],[foreignPresident,'EXECUTIVE_PRESIDENT',otherLeague]]){
+    await query('INSERT INTO sports_management.user_roles(user_id,role_id,league_id) SELECT $1,id,$3 FROM sports_management.roles WHERE code=$2',[actor,role,league]);
+  }
+  const publication=(await getStandingWorkspaceForActor(scheduler,filters)).table!.publication!;
+  const publicationInput={groupId,matchdayId:publication.matchdayId,fingerprint:publication.fingerprint};
+  await assert.rejects(changeStandingPublication(secretary,{...publicationInput,action:'prepare'}),AuthorizationError);
+  await assert.rejects(changeStandingPublication(president,{...publicationInput,action:'approve-publish'}),/STANDING_PREPARATION_REQUIRED/);
+  const publicationId=await changeStandingPublication(scheduler,{...publicationInput,action:'prepare'});
+  assert.equal(await changeStandingPublication(scheduler,{...publicationInput,action:'prepare'}),publicationId,'Preparar dos veces conserva la misma versión');
+  await assert.rejects(changeStandingPublication(secretary,{...publicationInput,action:'publish'}),/STANDING_APPROVAL_REQUIRED/);
+  await assert.rejects(changeStandingPublication(foreignPresident,{...publicationInput,action:'approve-publish'}),AuthorizationError);
+  await query("INSERT INTO sports_management.user_roles(user_id,role_id,league_id) SELECT $1,id,$2 FROM sports_management.roles WHERE code='EXECUTIVE_PRESIDENT'",[scheduler,competitionId]);
+  await assert.rejects(changeStandingPublication(scheduler,{...publicationInput,action:'approve-publish'}),/STANDING_DIFFERENT_PUBLISHER_REQUIRED/);
+  assert.equal(await changeStandingPublication(president,{...publicationInput,action:'approve-publish'}),publicationId);
+  assert.equal(await changeStandingPublication(president,{...publicationInput,action:'approve-publish'}),publicationId,'Aprobar y publicar es idempotente');
+  const publicTable=await readPublicFootball(competitionId);
+  assert.equal(publicTable.kind,'published','Una tabla publicada se ve aun sin programación publicada');
+  if(publicTable.kind==='published')assert.equal(publicTable.data.standings.length,4);
+  await query('UPDATE sports_management.match_results SET home_score=3,version=version+1 WHERE match_id=$1',[correctedMatch]);
+  await assert.rejects(changeStandingPublication(president,{...publicationInput,action:'approve-publish'}),/STANDING_SOURCE_CHANGED/);
+  await query('UPDATE sports_management.match_results SET home_score=2,version=version-1 WHERE match_id=$1',[correctedMatch]);
+  const emptyPublication=(await getStandingWorkspaceForActor(scheduler,{...filters,groupId:empty})).table!.publication!;
+  const emptyInput={groupId:empty,matchdayId:emptyPublication.matchdayId,fingerprint:emptyPublication.fingerprint};
+  await changeStandingPublication(scheduler,{...emptyInput,action:'prepare'});
+  await changeStandingPublication(president,{...emptyInput,action:'approve-publish'});
+  const emptyPublic=await readPublicFootball(competitionId);
+  assert.equal(emptyPublic.kind,'published');
+  if(emptyPublic.kind==='published')assert.ok(emptyPublic.data.standings.every(row=>row.position===null&&row.pj===0),'No se inventan posiciones en un grupo sin resultados');
+  console.log('Publicación de tabla: permisos, separación de personas, corte obsoleto, aprobación, reintento y portal sin partidos: OK');
+  writeFileSync(process.env.STANDINGS_MANIFEST!, JSON.stringify({ secretary, outsider, scheduler, president, password, filters, pending, empty, matchdays: days }), { mode: 0o600 });
   console.log('PDGLD-151: totales, procedencia, lectura sin escrituras, filtros, ámbitos, revocación, empates y versión obsoleta: aprobados.');
 } finally { await getPrisma().$disconnect(); await db.end(); }
 

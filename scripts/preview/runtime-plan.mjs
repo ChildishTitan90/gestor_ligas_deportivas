@@ -176,7 +176,7 @@ read.push('lineups','player_period_participations','match_report_syncs','event_t
 readColumns.standing_entries = ['id','standing_version_id','season_team_id','points','rank','score_for'];
 // Portal: el backend verifica la autorización por liga y proyecta solo la copia publicada.
 // La lectura anónima nunca consulta la cédula privada directamente.
-insert.publications = ['league_id','season_id','type','match_id','status','public_data','source_ref','created_by','reviewed_by','published_by','published_at','previous_publication_id','created_at'];
+insert.publications = ['league_id','season_id','type','match_id','standing_version_id','status','public_data','source_ref','created_by','reviewed_by','published_by','published_at','previous_publication_id','created_at'];
 update.publications = ['status','reviewed_by','published_by','published_at','previous_publication_id','withdrawn_by','withdrawn_at','withdrawal_reason'];
 read.push('match_report_corrections');
 readColumns.match_report_corrections = ['id','match_report_id','previous_version','previous_values','new_values','authorized_by','reason'];

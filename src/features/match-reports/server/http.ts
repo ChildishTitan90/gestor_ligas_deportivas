@@ -8,8 +8,12 @@ import { MatchTransitionError } from "@/features/matches/transition-rules";
 
 export function reportHttpError(error: unknown) {
   if (error instanceof ReportError || error instanceof MatchTransitionError || error instanceof AuthAccessError || error instanceof AuthorizationError || error instanceof BinaryFileValidationError || error instanceof PrivateDocumentStorageError) return Response.json({ code: error.code }, { status: error.status, headers: { "Cache-Control": "no-store" } });
-  console.error("[match-reports] OPERATION_UNAVAILABLE");
-  return Response.json({ code: "OPERATION_UNAVAILABLE" }, { status: 503 });
+  // Registrar solo un código técnico. Los mensajes de Prisma pueden incluir
+  // consultas y datos privados de la captura.
+  const code = error && typeof error === "object" && "code" in error && typeof error.code === "string" ? error.code : "UNKNOWN";
+  const timedOut = code === "P2028";
+  console.error("[match-reports] OPERATION_UNAVAILABLE", { code: /^[A-Z0-9_]{1,60}$/.test(code) ? code : "UNKNOWN" });
+  return Response.json({ code: timedOut ? "REPORT_OPERATION_TIMEOUT" : "OPERATION_UNAVAILABLE" }, { status: 503, headers:{"Cache-Control":"no-store"} });
 }
 export async function readReportBody(request: Request, actorId: string, max = 250000) {
   if (request.headers.get("origin") !== new URL(process.env.NEXTAUTH_URL ?? request.url).origin || request.headers.get("sec-fetch-site") === "cross-site" || request.headers.get("X-Expected-Actor-Id") !== actorId) throw new AuthorizationError();

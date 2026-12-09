@@ -5,6 +5,7 @@ import { readReportBody, reportHttpError } from "@/features/match-reports/server
 import { ReportError } from "@/features/match-reports/contract";
 import { AuthorizationError } from "@/server/auth/authorization";
 export const runtime = "nodejs";
+export const maxDuration = 120;
 export async function GET(request: Request, { params }: { params: Promise<{ matchId: string }> }) {
   try { const actor = await requireOperationalUser(); const { matchId } = await params; const operationId = new URL(request.url).searchParams.get("operationId");
     if (request.headers.has("X-Expected-Actor-Id") && request.headers.get("X-Expected-Actor-Id") !== actor.id) throw new AuthorizationError();

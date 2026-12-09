@@ -7,6 +7,7 @@ import { standingFiltersSchema } from '../schemas';
 import type { StandingCatalog, StandingWorkspace } from '../types';
 import { eligibleResult } from '../calculation';
 import { projectStandingsForActorInTransaction } from './service';
+import { standingPublicationState } from '@/features/public-portal/server/standing-publications';
 
 export class StandingFilterError extends Error {
   constructor() { super('INVALID_STANDING_FILTERS'); }
@@ -77,6 +78,7 @@ export async function getStandingWorkspaceForActor(actorId: string, input: unkno
     const names = new Map(teams.map(t => [t.id, t.teams.name]));
     const official = projection.data.results.filter(eligibleResult);
     return { ...base, state: 'ready', table: {
+      publication: await standingPublicationState(tx,actorId,{leagueId:filters.competitionId!,seasonId:filters.seasonId!,groupId:group.id,matchdayId},projection.fingerprint,projection.rows.some(row=>row.rank===null)),
       groupName: group.name, matchday: matchday.number, ruleVersion: category.competition_rules.version_number,
       version: saved ? latest!.version_number : null, latestStoredVersion: latest?.version_number ?? null,
       status: saved ? (latest!.status === 'VALIDATED' ? 'VALIDATED' : 'CALCULATED') : 'PREVIEW',

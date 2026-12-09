@@ -62,6 +62,10 @@ jobs:
           CHROME_BIN: /usr/bin/google-chrome
       - name: Probar contratos y reglas de transiciones (PDGLD-132)
         run: npm run test:match-transitions
+      - name: Probar guardado, credenciales por lote y etapas de cédula
+        run: npm run test:match-report-client && npm run test:match-report-storage && npm run test:match-report-tactics && npm run test:match-report-ui
+        env:
+          CHROME_BIN: /usr/bin/google-chrome
       - name: Probar interfaz de inscripción y actividad de sesión sin base
         run: npm run test:team-registration
       - name: Probar inscripción en Chrome con datos sintéticos
