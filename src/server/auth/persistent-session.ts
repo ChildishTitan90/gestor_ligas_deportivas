@@ -100,5 +100,7 @@ export async function validateIdentitySession(identity: { sid: string; sub: stri
     }
     return { userId: user.id, secondFactor: session.mfa_state as "VERIFIED" | "PENDING" | "RECOVERY", userVersion: user.version, mustChangePassword: user.must_change_password,
       idleExpiresAt: expiresAt.getTime() };
-  });
+    // Una operación larga (p. ej., iniciar el partido) puede ocupar el pool pequeño de producción.
+    // Esperar turno evita tratar esa espera como sesión inválida.
+  }, { maxWait: 10_000, timeout: 15_000 });
 }

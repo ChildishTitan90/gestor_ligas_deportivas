@@ -59,6 +59,8 @@ export function SessionActivity() {
         if (!response.ok) throw new Error("SESSION_UNAVAILABLE");
         const session = await response.json();
         if (stopped) return;
+        // El servidor no pudo comprobarla (error transitorio): no es un vencimiento; reintentar.
+        if (session?.unavailable) throw new Error("SESSION_UNAVAILABLE");
         const publicPage = ["/", "/futbol", "/login", "/email-change/confirm", "/verify/player-credentials"].includes(window.location.pathname) ||
           /^\/verify\/player-credentials\/[^/]+\/?$/.test(window.location.pathname);
         const sessionState = session?.user?.id ? `${session.user.id}:${Boolean(session.user.mustChangePassword)}` : null;
@@ -68,6 +70,7 @@ export function SessionActivity() {
         // o vence la sesión pública; conservar al espectador en el portal.
         const reportCapture = window.location.pathname === "/offline/report" || /^\/matches\/[^/]+\/report$/.test(window.location.pathname);
         if (session?.user?.id && "indexedDB" in window) await observeLocalAccount(session.user.id).catch(() => undefined);
+        if (session?.user?.id && reportCapture) window.dispatchEvent(new Event("report-session-restored"));
         if (session?.user?.id) {
           const switched = lastActor.current && lastActor.current !== session.user.id;
           lastActor.current = session.user.id;

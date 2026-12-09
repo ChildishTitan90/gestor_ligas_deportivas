@@ -1,5 +1,5 @@
 import "server-only";
-import { AuthAccessError } from "@/server/auth/session";
+import { AuthAccessError, SessionUnavailableError } from "@/server/auth/session";
 import { AuthorizationError } from "@/server/auth/authorization";
 import { ReportError } from "../contract";
 import { BinaryFileValidationError } from "@/server/files/private-file-validation";
@@ -7,6 +7,7 @@ import { PrivateDocumentStorageError } from "@/server/files/private-document-sto
 import { MatchTransitionError } from "@/features/matches/transition-rules";
 
 export function reportHttpError(error: unknown) {
+  if (error instanceof SessionUnavailableError) return Response.json({ code: error.code }, { status: 503, headers: { "Cache-Control": "no-store", "Retry-After": "5" } });
   if (error instanceof ReportError || error instanceof MatchTransitionError || error instanceof AuthAccessError || error instanceof AuthorizationError || error instanceof BinaryFileValidationError || error instanceof PrivateDocumentStorageError) return Response.json({ code: error.code }, { status: error.status, headers: { "Cache-Control": "no-store" } });
   // Registrar solo un código técnico. Los mensajes de Prisma pueden incluir
   // consultas y datos privados de la captura.

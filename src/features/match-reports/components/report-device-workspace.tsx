@@ -67,8 +67,9 @@ export function ReportDeviceWorkspace({ actorId, initialData, restored, onlineRe
     <p className="text-sm leading-6 text-muted">Usa un dispositivo personal con bloqueo de pantalla. La copia contiene nombres, credenciales con fotografía aprobada, elegibilidad y captura del partido. El almacenamiento del navegador puede eliminarse por falta de espacio.</p>
     {problem && <p role="alert" className="text-sm text-danger">{problem}</p>}
     <div className="flex flex-wrap gap-2"><button className={primaryButton} type="button" disabled={(!consent && !problem) || starting} onClick={() => void begin()}>{starting ? "Preparando partido y recursos…" : consent || problem ? "Aceptar y preparar" : "Consultando copia local…"}</button>
-      {initialData && problem && <button className={secondaryButton} type="button" disabled={starting} onClick={() => setOnlineOnly(true)}>Capturar con conexión</button>}
+      {initialData && (problem || consent) && <button className={secondaryButton} type="button" disabled={starting} onClick={() => setOnlineOnly(true)}>Capturar en línea sin descargar</button>}
     </div>
+    {initialData && consent && <p className="text-sm leading-6 text-muted">Con conexión estable puedes capturar en línea: no se guarda una copia en este dispositivo y cada cambio requiere el acuse del servidor. Si pierdes la conexión, lo no enviado se queda solo en esta pestaña.</p>}
   </section>;
 }
 
@@ -191,6 +192,8 @@ function DeviceCapture({ initial, serverReference }: { initial: LocalReport; ser
       }
     }
   }
+  const sessionExpiredRef = useRef(false);
+  useEffect(() => { sessionExpiredRef.current = sessionExpired; }, [sessionExpired]);
   const syncOnConnection = useEffectEvent(() => void sync());
   useEffect(() => {
     mounted.current = true;
@@ -199,10 +202,17 @@ function DeviceCapture({ initial, serverReference }: { initial: LocalReport; ser
       if (navigator.onLine) syncOnConnection();
       else queuedLiveClocks.current.clear();
     };
-    const expiredSession = () => setSessionExpired(true);
+    const expiredSession = () => { sessionExpiredRef.current = true; setSessionExpired(true); };
+    // Otra pestaña volvió a iniciar sesión con la cuenta: retirar el aviso y enviar lo pendiente.
+    const restoredSession = () => {
+      if (!sessionExpiredRef.current) return;
+      sessionExpiredRef.current = false; setSessionExpired(false);
+      if (navigator.onLine) syncOnConnection();
+    };
     connection();
     window.addEventListener("online", connection); window.addEventListener("offline", connection);
     window.addEventListener("report-session-expired", expiredSession);
+    window.addEventListener("report-session-restored", restoredSession);
     const unsubscribe = subscribeReports(() => {
       void readLocalReport(actorId, matchId).then(value => {
         if (!mounted.current) return;
@@ -212,7 +222,7 @@ function DeviceCapture({ initial, serverReference }: { initial: LocalReport; ser
         apply(value);
       }).catch(() => setError("LOCAL_READ_FAILED"));
     });
-    return () => { mounted.current = false; unsubscribe(); window.removeEventListener("online", connection); window.removeEventListener("offline", connection); window.removeEventListener("report-session-expired", expiredSession); };
+    return () => { mounted.current = false; unsubscribe(); window.removeEventListener("online", connection); window.removeEventListener("offline", connection); window.removeEventListener("report-session-expired", expiredSession); window.removeEventListener("report-session-restored", restoredSession); };
   }, [actorId, matchId, apply]);
   useEffect(() => {
     const timer = setTimeout(() => setExpired(true), Math.max(0, initial.expiresAt - Date.now()));
@@ -325,7 +335,7 @@ function DeviceCapture({ initial, serverReference }: { initial: LocalReport; ser
       <button className={secondaryButton} type="button" disabled={saving || syncing || syncLocked || !connected || localFailed} onClick={() => void sync(true, true)}>{syncing ? "Consultando acuse y sincronizando…" : "Sincronizar"}</button>
       {!record.prepared && <button className={secondaryButton} type="button" disabled={preparing || !connected || saving} onClick={() => void prepare()}>{preparing ? "Preparando recursos…" : "Preparar para usar sin conexión"}</button>}
       {localFailed && <button type="button" className={primaryButton} onClick={() => void retryLocal()}>Reintentar guardado local</button>}
-      {sessionExpired && <><ActionLink variant="secondary" href={`/login?callbackUrl=${encodeURIComponent("/offline/report?match=" + matchId)}`} target="_blank" rel="noopener noreferrer">Iniciar sesión en otra pestaña</ActionLink><button type="button" className={secondaryButton} onClick={() => void sync(false)}>Revisar sesión y acuse</button></>}
+      {sessionExpired && <><ActionLink variant="secondary" href={`/login?callbackUrl=${encodeURIComponent("/offline/report?match=" + matchId)}`} target="_blank" rel="noopener noreferrer">Iniciar sesión en otra pestaña</ActionLink><button type="button" className={secondaryButton} onClick={() => void sync(true)}>Revisar sesión y enviar pendientes</button></>}
     </div>
     {expired && <p role="alert" className="text-sm text-danger">Venció la autorización local. Recupera conexión y revalida el partido antes de continuar.</p>}
     {sessionExpired && <p role="alert" className="text-sm text-danger">Tu sesión venció. La copia y la intención pendientes se conservan. Inicia sesión con la misma cuenta y revisa el acuse para continuar.</p>}

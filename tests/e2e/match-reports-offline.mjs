@@ -64,7 +64,7 @@ export async function verifyOfflineReportBrowser({ base, match, db, actorId }) {
     const unavailableWorker = await page.command("Page.addScriptToEvaluateOnNewDocument", {source:"Object.defineProperty(navigator,'serviceWorker',{value:undefined}); Object.defineProperty(crypto,'randomUUID',{value:undefined});"});
     await page.command("Page.navigate",{url:base+"/matches"});
     await wait("document.readyState==='complete' && typeof navigator.serviceWorker==='undefined'");
-    await click("Capturar con conexión", `document.querySelector('[data-report-match="${match}"]')`);
+    await click("Capturar en línea sin descargar", `document.querySelector('[data-report-match="${match}"]')`);
     await wait("document.querySelector('[data-report-workspace]') && document.body.innerText.includes('Solo con conexión')");
     await click("Capturar cédula"); await click("Cierre y firmas");
     await ev(`(()=>{const field=document.querySelector('textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(field,'Captura sintética solo en línea');field.dispatchEvent(new Event('input',{bubbles:true}));})()`);
@@ -322,7 +322,7 @@ export async function verifyOfflineReportBrowser({ base, match, db, actorId }) {
     assert.ok(unauthenticated.pending.length);
     await account.login("arbitro@example.test", "Arbitraje-Local-141!");
     for (const [name, value] of account.cookies) await page.command("Network.setCookie", { name, value, url: base });
-    await click("Revisar sesión y acuse");
+    await click("Revisar sesión y enviar pendientes");
     await wait(`(async()=>{const row=await ${local};return !row.pending.length&&row.lastReceipt.receipt.operationId===${JSON.stringify(unauthenticated.pending[0].operation.id)}})()`);
     await click("Resumen");
     assert.equal(await ev("[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Finalizar y enviar cédula').disabled"), true);

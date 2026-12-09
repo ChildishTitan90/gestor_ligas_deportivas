@@ -93,7 +93,7 @@
     "test:player-participations": "node scripts/test-auth.mjs --player-participations",
     "verify:player-document-storage": "node scripts/test-auth.mjs --documents-real",
     "test:authorization": "node scripts/test-auth.mjs --authorization",
-    "test:session-policy": "node --conditions=react-server --import tsx --test src/server/auth/session-policy.test.ts",
+    "test:session-policy": "node --conditions=react-server --import tsx --test src/server/auth/session-policy.test.ts && node --conditions=react-server --experimental-test-module-mocks --import tsx --test src/server/auth/token-unavailable.test.ts",
     "test:login-policy": "node --conditions=react-server --import tsx --test src/server/auth/login-policy.test.ts",
     "test:login-feedback": "node --import tsx --test src/features/auth/login-feedback.test.ts",
     "test:login-input": "node --import tsx --test src/features/auth/login-input.test.ts",

@@ -42,6 +42,8 @@ export function getAuthOptions(): NextAuthOptions {
         return refreshIdentityToken(token, activity);
       },
       async session({ session, token }) {
+        // Identidad no verificada en esta petición: sin usuario, pero la cookie se conserva.
+        if (token.sessionUnavailable) return { expires: session.expires, user: undefined, unavailable: true };
         return {
           expires: token.sub && token.idleExpiresAt
             ? new Date(token.idleExpiresAt).toISOString() : session.expires,

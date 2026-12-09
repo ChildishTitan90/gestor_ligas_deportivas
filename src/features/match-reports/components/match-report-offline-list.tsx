@@ -49,7 +49,7 @@ export function MatchReportOfflineList({ matches, actorId }: { matches: ReportMa
           {saved?.prepared ? <><ActionLink href={`/matches/${match.id}/report`}>Abrir cédula</ActionLink><a className={secondaryButton} href={`/offline/report?match=${match.id}`}>Abrir copia del dispositivo</a></>
             : editable ? <>
               {supported !== false && <button type="button" className={primaryButton} disabled={supported === null || preparing !== null} onClick={() => setConsent(match.id)}>Preparar para usar sin conexión</button>}
-              {(supported === false || incomplete === match.id) && <ActionLink href={`/matches/${match.id}/report?modo=en-linea`}>Capturar con conexión</ActionLink>}
+              <ActionLink variant={supported === false || incomplete === match.id ? "primary" : "secondary"} href={`/matches/${match.id}/report?modo=en-linea`}>Capturar en línea sin descargar</ActionLink>
             </> : <ActionLink variant="secondary" href={`/matches/${match.id}/report`}>Consultar cédula</ActionLink>}
         </div>
       </div>;

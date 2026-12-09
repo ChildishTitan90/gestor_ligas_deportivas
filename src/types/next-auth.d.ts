@@ -5,6 +5,8 @@ import type { AuthIdentity } from "@/features/auth/types";
 declare module "next-auth" {
   interface Session {
     user?: AuthIdentity;
+    /** No se pudo comprobar la sesión por un error transitorio; no equivale a vencimiento. */
+    unavailable?: boolean;
   }
   interface User {
     userVersion: number;
@@ -19,5 +21,6 @@ declare module "next-auth/jwt" {
     mustChangePassword?: boolean;
     sid?: string;
     idleExpiresAt?: number;
+    sessionUnavailable?: boolean;
   }
 }

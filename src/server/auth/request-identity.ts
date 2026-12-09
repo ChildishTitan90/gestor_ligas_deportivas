@@ -12,6 +12,7 @@ export async function getPrivateRequestIdentity(request: Request, allowSecondFac
     const token = await getToken({ req: cookieRequest, secret: getAuthOptions().secret });
     if (!token) return null;
     const current = await refreshIdentityToken(token);
+    if (current.sessionUnavailable) return null;
     if (typeof current.sub !== "string" || typeof current.userVersion !== "number") return null;
     if (!allowSecondFactor && current.secondFactor !== "VERIFIED") return null;
     if (typeof current.sid !== "string") return null;

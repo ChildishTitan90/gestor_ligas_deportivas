@@ -11,6 +11,13 @@ export class AuthAccessError extends Error {
   get status() { return this.code === "UNAUTHENTICATED" ? 401 : 403; }
 }
 
+/** La sesión existe pero no pudo comprobarse (error transitorio). Responde 503, no 401. */
+export class SessionUnavailableError extends Error {
+  readonly status = 503;
+  readonly code = "SESSION_UNAVAILABLE";
+  constructor() { super("SESSION_UNAVAILABLE"); }
+}
+
 export function getAuthSession() {
   // jwt callback consulta la cuenta vigente en cada invocación, sin caché compartida.
   return getServerSession(getAuthOptions());
@@ -19,6 +26,7 @@ export function getAuthSession() {
 /** Solo identidad: también permite la sesión restringida del cambio de contraseña. */
 export async function requireAuthenticatedUser(): Promise<AuthIdentity> {
   const session = await getAuthSession();
+  if (session?.unavailable) throw new SessionUnavailableError();
   if (!session?.user) throw new AuthAccessError("UNAUTHENTICATED");
   if (session.user.secondFactor && session.user.secondFactor !== "VERIFIED") throw new AuthAccessError("MFA_REQUIRED");
   return session.user;

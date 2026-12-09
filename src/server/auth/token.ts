@@ -27,7 +27,10 @@ export async function refreshIdentityToken(token: JWT, recordActivity = false): 
       idleExpiresAt: session.idleExpiresAt,
     };
   } catch {
+    // Error transitorio (p. ej., sin conexión libre en el pool): no se pudo comprobar la sesión.
+    // No es un vencimiento. Se conserva la identidad en la cookie, sin conceder acceso en esta petición,
+    // para volver a validarla en la siguiente. Vaciar el token aquí cerraba la sesión de forma permanente.
     console.error("[auth] SESSION_UNAVAILABLE");
-    return {};
+    return { ...parsed.data, ...(token.idleExpiresAt ? { idleExpiresAt: token.idleExpiresAt } : {}), sessionUnavailable: true };
   }
 }

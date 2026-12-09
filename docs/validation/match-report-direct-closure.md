@@ -41,3 +41,22 @@
   «Guardar y finalizar de nuevo»: guarda y finaliza sin volver a firmar si sus firmas siguen en la copia local.
   Si antes usó «Revisar mis eventos y notas», esa acción dejó las firmas vacías y habrá que firmar una vez.
 - No se tocó la cédula de producción.
+
+## Sesión «vencida» al iniciar el tiempo (9 dic 2026)
+- Causa en código: `refreshIdentityToken` (`src/server/auth/token.ts`) devolvía un token vacío ante cualquier error al
+  validar la sesión, y NextAuth 4 escribe ese token y borra la cookie: un fallo transitorio cerraba la sesión.
+  En producción el pool tiene `max: 2` (`connection-options.ts`) y la validación esperaba conexión solo 2 s
+  (`maxWait` por defecto) mientras el inicio del partido ocupaba otra. No hay logs de producción revisados: falta
+  confirmar con `[auth] SESSION_UNAVAILABLE` en los logs del hosting.
+- Cambios:
+  - Un error transitorio conserva la identidad en la cookie. En esa petición no hay usuario (`unavailable`) y las
+    rutas responden 503 `SESSION_UNAVAILABLE`, no 401.
+  - Una sesión revocada o vencida se sigue cerrando.
+  - `validateIdentitySession` espera hasta 10 s por una conexión.
+  - `SessionActivity` reintenta en vez de declarar vencida la cédula. Al volver a iniciar sesión, la cédula retira
+    el aviso y envía lo pendiente. El botón pasa a ser «Revisar sesión y enviar pendientes».
+- «Capturar en línea sin descargar» está disponible en el listado y en la pantalla de preparación
+  (`?modo=en-linea`). No guarda copia en el dispositivo.
+- Validación: `token-unavailable.test.ts` (en `test:session-policy`), `test:match-report-client`,
+  `test:match-report-ui`, `test:auth` (97 pruebas), `test:pdgld149` y `test:match-report-offline`; además `tsc`
+  y ESLint. No se probó en producción.
