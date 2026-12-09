@@ -242,7 +242,9 @@ try {
   await browser.close();
   browser = await launchChrome(origin + '/login', { commandTimeoutMs: 45000 });
   await login('programador_publicacion',fixture.scheduler,{openPanel:false});
-  const publicationPath=path(fixture.filters.groupId)+'&matchdayId='+fixture.matchdays[0];
+  // El grupo principal ya fue publicado por la integración de servicio.
+  // Este grupo conserva una primera autorización real para el recorrido de Chrome.
+  const publicationPath=path(fixture.browserPublicationGroup)+'&matchdayId='+fixture.matchdays[0];
   await navigate(publicationPath);
   await wait(`Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='Preparar tabla para publicación')`);
   await browser.evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Preparar tabla para publicación').click()`);
@@ -258,7 +260,7 @@ try {
   await wait(`document.body.textContent.includes('Tabla de posiciones')`,'Sin partidos publicados, el portal abre directamente Posiciones');
   await wait(`Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='Posiciones')`);
   await browser.evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Posiciones').click()`);
-  await wait(`document.body.textContent.includes('Tabla de posiciones') && document.body.textContent.includes('Águilas')`,'Tabla aprobada visible en el portal');
+  await wait(`document.body.textContent.includes('Tabla de posiciones') && document.body.textContent.includes('Navegador uno')`,'Tabla aprobada visible en el portal');
   console.log('Tabla: botones reales de preparar y aprobar/publicar, con NextAuth, rol Preview/RLS y consulta pública: OK');
   console.log('PDGLD-151: Chrome + NextAuth/HTTP/PostgreSQL reales con gestor_ligas_preview y RLS: menú, totales, filtros, FormData, teclado, vacío, empate, jornada, ámbito ajeno y anónimo: aprobados.');
   console.log('Claro/oscuro, escritorio/móvil: capturas sintéticas guardadas en el directorio de validación configurado.');

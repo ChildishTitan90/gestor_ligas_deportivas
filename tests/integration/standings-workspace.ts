@@ -50,6 +50,7 @@ try {
   const categoryId = await id("INSERT INTO sports_management.season_categories(season_id,category_id,competition_rule_id,hierarchy_order,type,age_cutoff_date) VALUES($1,$2,$3,1,'OPEN','2026-01-01') RETURNING id", [seasonId, category, rule]);
   const makeGroup = (name: string) => id('INSERT INTO sports_management.groups(season_id,season_category_id,name) VALUES($1,$2,$3) RETURNING id', [seasonId, categoryId, name]);
   const groupId = await makeGroup('Grupo A'), pending = await makeGroup('Grupo empate'), empty = await makeGroup('Grupo sin resultados');
+  const browserPublicationGroup = await makeGroup('Grupo publicación en navegador');
   async function team(group: string, name: string) {
     const club = await id('INSERT INTO sports_management.clubs(league_id,reference_number,name) VALUES($1,$2,$3) RETURNING id', [competitionId, randomUUID(), `Club ${name}`]);
     await query("INSERT INTO sports_management.club_affiliations(season_id,club_id,league_id,reference_number,uniform_colors,requested_by) VALUES($1,$2,$3,$4,'Azul',$5)", [seasonId, club, competitionId, randomUUID(), admin]);
@@ -59,6 +60,7 @@ try {
   const teams = await Promise.all(['Águilas', 'Búhos', 'Coyotes', 'Delfines'].map(name => team(groupId, name)));
   const tied = await Promise.all(['Empate uno', 'Empate dos'].map(name => team(pending, name)));
   await team(empty, 'Sin partidos uno'); await team(empty, 'Sin partidos dos');
+  const browserTeams = await Promise.all(['Navegador uno', 'Navegador dos'].map(name => team(browserPublicationGroup, name)));
   const days: string[] = [];
   for (let n = 1; n <= 2; n++) days.push(await id("INSERT INTO sports_management.matchdays(season_id,number,start_date,end_date) VALUES($1,$2,'2026-02-01','2026-02-02') RETURNING id", [seasonId, n]));
   async function match(group: string, day: string, home: string, away: string, hs: number, as: number, source = 'MATCH_REPORT') {
@@ -71,6 +73,7 @@ try {
   await match(groupId, days[1], teams[1], teams[2], 1, 0, 'DEFAULT');
   await match(groupId, days[1], teams[0], teams[3], 2, 2);
   await match(pending, days[1], tied[0], tied[1], 0, 0);
+  await match(browserPublicationGroup, days[0], browserTeams[0], browserTeams[1], 1, 0);
   const filters = { competitionId, seasonId, categoryId, groupId };
   const saved = await calculateForActor(admin, { groupId, matchdayId: days[1] });
   const versionsBefore = Number((await query('SELECT count(*)::int n FROM sports_management.standing_versions'))[0].n);
@@ -148,7 +151,7 @@ try {
   assert.equal(emptyPublic.kind,'published');
   if(emptyPublic.kind==='published')assert.ok(emptyPublic.data.standings.every(row=>row.position===null&&row.pj===0),'No se inventan posiciones en un grupo sin resultados');
   console.log('Publicación de tabla: permisos, separación de personas, corte obsoleto, aprobación, reintento y portal sin partidos: OK');
-  writeFileSync(process.env.STANDINGS_MANIFEST!, JSON.stringify({ secretary, outsider, scheduler, president, password, filters, pending, empty, matchdays: days }), { mode: 0o600 });
+  writeFileSync(process.env.STANDINGS_MANIFEST!, JSON.stringify({ secretary, outsider, scheduler, president, password, filters, pending, empty, browserPublicationGroup, matchdays: days }), { mode: 0o600 });
   console.log('PDGLD-151: totales, procedencia, lectura sin escrituras, filtros, ámbitos, revocación, empates y versión obsoleta: aprobados.');
 } finally { await getPrisma().$disconnect(); await db.end(); }
 
