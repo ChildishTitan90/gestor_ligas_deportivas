@@ -2,7 +2,7 @@ import "server-only";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { getPrisma } from "@/server/db/prisma";
-import type { FootballPublication } from "../components/football-portal";
+import type { FootballPublication, PublicStandingTable } from "../components/football-portal";
 import { publicationSourceMatches } from "./publication-versions";
 import { uniformKitSchema } from "@/features/clubs/uniform-kits";
 
@@ -12,7 +12,24 @@ const publicMatch = z.strictObject({ id: z.uuid(), category: z.string().max(200)
 const snapshot = z.strictObject({ formatVersion: z.literal(1), source: z.strictObject({ reportId: z.uuid(), reportVersion: z.number().int(), resultVersion: z.number().int(), matchVersion: z.number().int() }), match: publicMatch });
 const scheduleSnapshot = z.strictObject({ formatVersion: z.literal(1), source: z.strictObject({ matchVersion: z.number().int(), proposalId: z.uuid(), proposalVersion: z.number().int(), liveReportId: z.uuid().optional(), liveReportVersion: z.number().int().optional() }), policy: z.strictObject({ venue: z.boolean(), liveEvents: z.boolean().optional() }), match: publicMatch });
 const standing = z.strictObject({ position:z.number().int().nullable(),team:z.string(),pj:z.number().int(),pg:z.number().int(),pe:z.number().int(),pp:z.number().int(),gf:z.number().int(),gc:z.number().int(),dg:z.number().int(),points:z.number() });
-const standingSnapshot = z.strictObject({ formatVersion:z.literal(1),automatic:z.boolean().optional(),source:z.strictObject({standingVersionId:z.uuid()}),preliminary:z.boolean().optional(),context:z.strictObject({groupId:z.uuid(),category:z.string(),group:z.string(),matchday:z.number().int()}).optional(),standings:z.array(standing).max(100) });
+const standingSource = z.union([z.strictObject({ standingVersionId: z.uuid() }),
+  z.strictObject({ seasonId: z.uuid(), groupId: z.uuid(), registrationClosedAt: z.string().datetime(), roster: z.string().regex(/^[a-f0-9]{64}$/) })]);
+const standingSnapshot = z.strictObject({ formatVersion:z.literal(1),automatic:z.boolean().optional(),source:standingSource,preliminary:z.boolean().optional(),context:z.strictObject({groupId:z.uuid(),category:z.string(),group:z.string(),matchday:z.number().int().nullable()}).optional(),standings:z.array(standing).max(100) });
+type StandingRow = { standing_version_id: string | null; standing_versions: { status: string } | null; season_id: string | null; source_ref: Prisma.JsonValue | null; public_data: Prisma.JsonValue };
+
+/** Tabla calculada: exige versión vigente. Tabla inicial del cierre: sin versión y del mismo grupo/temporada. */
+function validStanding(row: StandingRow) {
+  const parsed = standingSnapshot.safeParse(row.public_data);
+  if (!parsed.success || !publicationSourceMatches(row.source_ref, row.public_data, parsed.data)) return null;
+  const source = parsed.data.source;
+  if ('standingVersionId' in source) {
+    const status = row.standing_versions?.status;
+    const authorized = status === 'VALIDATED' || status === 'CALCULATED' && (parsed.data.preliminary === true || parsed.data.automatic === true);
+    return authorized && row.standing_version_id === source.standingVersionId ? parsed.data : null;
+  }
+  return parsed.data.automatic === true && row.standing_version_id === null && row.season_id === source.seasonId &&
+    parsed.data.context?.groupId === source.groupId && parsed.data.standings.every(item => item.pj === 0) ? parsed.data : null;
+}
 
 /** Consulta anónima limitada a copias publicadas; jamás consulta la cédula privada. */
 export async function listPublicFootballLeagues(): Promise<{ id: string; name: string }[]> {
@@ -39,11 +56,7 @@ export async function readPublicFootballFrom(db: Pick<Prisma.TransactionClient, 
     return parsed.success && row.match_id === parsed.data.match.id &&
       publicationSourceMatches(row.source_ref, row.public_data, parsed.data) ? parsed.data.match : null;
   };
-  const validTable=(row:typeof rows[number])=>{
-    if(row.type!=="STANDINGS")return false;
-    const parsed=standingSnapshot.safeParse(row.public_data);
-    return parsed.success&&(row.standing_versions?.status==='VALIDATED'||row.standing_versions?.status==='CALCULATED'&&(parsed.data.preliminary===true||parsed.data.automatic===true))&&row.standing_version_id===parsed.data.source.standingVersionId&&publicationSourceMatches(row.source_ref,row.public_data,parsed.data);
-  };
+  const validTable = (row: typeof rows[number]) => row.type === "STANDINGS" && validStanding(row) !== null;
   const first = rows.find(row => validMatch(row)||validTable(row));
   if (!first) return { kind: "empty" };
   const selected = rows.filter(row => row.league_id === first.league_id && row.season_id === first.season_id);
@@ -53,10 +66,22 @@ export async function readPublicFootballFrom(db: Pick<Prisma.TransactionClient, 
     if (match && (!unique.has(match.id) || (row.type === "RESULTS" && !unique.get(match.id)?.result)))
       unique.set(match.id, { match, result: row.type === "RESULTS" });
   }
-  const publishedTable = await db.publications.findFirst({ where: { league_id:first.league_id,season_id:first.season_id,type:"STANDINGS",status:"PUBLISHED",OR:[{standing_versions:{status:"VALIDATED"}},{standing_versions:{status:"CALCULATED"},public_data:{path:['preliminary'],equals:true}},{standing_versions:{status:"CALCULATED"},public_data:{path:['automatic'],equals:true}}] },orderBy:{published_at:"desc"},select:{public_data:true,source_ref:true,standing_version_id:true} });
-  const parsedTable = publishedTable ? standingSnapshot.safeParse(publishedTable.public_data) : null;
-  const standings = parsedTable?.success && publishedTable?.standing_version_id === parsedTable.data.source.standingVersionId &&
-    publicationSourceMatches(publishedTable.source_ref, publishedTable.public_data, parsedTable.data) ? parsedTable.data.standings : [];
-  const tableContext=parsedTable?.success?parsedTable.data.context:undefined;
-  return { kind: "published", data: { competition: first.leagues.name, season: first.seasons!.name, version: first.id.slice(0, 8), updatedAt: first.published_at?.toISOString() ?? new Date(0).toISOString(), matches: [...unique.values()].map(item => item.match).sort((a,b) => (a.date ?? "").localeCompare(b.date ?? "")), standings, standingsPreliminary:parsedTable?.success&&parsedTable.data.preliminary===true, ...(tableContext?{standingsLabel:`${tableContext.category} · ${tableContext.group} · Jornada ${tableContext.matchday}`}:{}) } };
+  // Una tabla vigente por categoría y grupo de la temporada; nunca se mezclan sus equipos.
+  const tableRows = await db.publications.findMany({ where: { league_id: first.league_id, season_id: first.season_id, type: "STANDINGS", status: "PUBLISHED", seasons: { sports: { code: "SOCCER" } } },
+    orderBy: { published_at: "desc" }, take: 200, select: { id: true, type: true, season_id: true, standing_version_id: true, source_ref: true, public_data: true, published_at: true, standing_versions: { select: { status: true } } } });
+  const tables = new Map<string, PublicStandingTable>();
+  for (const row of tableRows) {
+    if (row.type !== "STANDINGS") continue;
+    const table = validStanding(row);
+    const key = table?.context?.groupId ?? (table && "standingVersionId" in table.source ? table.source.standingVersionId : null);
+    if (!table || !key || tables.has(key)) continue;
+    const registration = !("standingVersionId" in table.source);
+    tables.set(key, { id: key, category: table.context?.category ?? "", group: table.context?.group ?? "",
+      label: table.context ? `${table.context.category} · ${table.context.group}${table.context.matchday === null ? "" : ` · Hasta la jornada ${table.context.matchday}`}` : "Tabla de posiciones",
+      preliminary: table.preliminary === true, registration, updatedAt: row.published_at?.toISOString() ?? null, rows: table.standings });
+  }
+  const standingTables = [...tables.values()].sort((a, b) => a.category.localeCompare(b.category, "es") || a.group.localeCompare(b.group, "es"));
+  const main = standingTables[0];
+  return { kind: "published", data: { competition: first.leagues.name, season: first.seasons!.name, version: first.id.slice(0, 8), updatedAt: first.published_at?.toISOString() ?? new Date(0).toISOString(), matches: [...unique.values()].map(item => item.match).sort((a,b) => (a.date ?? "").localeCompare(b.date ?? "")),
+    standingTables, standings: main?.rows ?? [], standingsPreliminary: main?.preliminary ?? false, ...(main ? { standingsLabel: main.label } : {}) } };
 }

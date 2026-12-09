@@ -76,7 +76,8 @@ try {
       const publicView=await readPublicFootballFrom(tx,league.id);
       assert.equal(publicView.kind,'published');
       if(publicView.kind==='published')assert.deepEqual(publicView.data.standings,(tableAfterCorrection.public_data as {standings:unknown}).standings);
-      await tx.publications.update({where:{id:tableAfterCorrection.id},data:{status:'WITHDRAWN'}});
+      // Retirada expresa (con responsable): una versión sustituida no detiene las actualizaciones.
+      await tx.publications.update({where:{id:tableAfterCorrection.id},data:{status:'WITHDRAWN',withdrawn_by:secretary.id,withdrawn_at:new Date(),withdrawal_reason:'Retiro temporal de la tabla para comprobar reintentos'}});
       await refreshPublishedStandingsInTransaction(tx,secretary.id,match.group_id!);
       assert.equal(await tx.publications.count({where:{type:'STANDINGS',standing_versions:{group_id:match.group_id!}}}),count,'Retirada no se republica');
       process.stdout.write(`RECALCULO: versión ${recalculated.version}; la tabla publicada conservó su copia.\n`);

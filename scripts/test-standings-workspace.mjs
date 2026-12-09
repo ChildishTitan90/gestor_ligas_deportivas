@@ -242,26 +242,25 @@ try {
   await browser.close();
   browser = await launchChrome(origin + '/login', { commandTimeoutMs: 45000 });
   await login('programador_publicacion',fixture.scheduler,{openPanel:false});
-  // El grupo principal ya fue publicado por la integración de servicio.
-  // Este grupo conserva una primera autorización real para el recorrido de Chrome.
+  // PDGLD-81: la integración de servicio ya cerró las inscripciones y publicó una
+  // tabla por grupo. Programación solo consulta el estado: no hay pasos de aprobación.
   const publicationPath=path(fixture.browserPublicationGroup)+'&matchdayId='+fixture.matchdays[0];
   await navigate(publicationPath);
-  await wait(`Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='Preparar tabla para publicación')`);
-  await browser.evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Preparar tabla para publicación').click()`);
-  await wait(`location.search.includes('publication=prepared') && document.body.textContent.includes('Tabla preparada')`,'Preparación de tabla por Programación');
+  await wait(`document.getElementById('public-table-status')?.closest('section')?.textContent.includes('Publicada en el portal')`,'Estado de la tabla pública en Clasificación');
+  assert.equal(await browser.evaluate(`Array.from(document.querySelectorAll('button')).some(b=>/Preparar tabla|Aprobar y publicar|Publicar tabla aprobada/.test(b.textContent))`),false,'El flujo habitual no pide preparar ni aprobar la tabla');
+  await navigate(path(fixture.correctionGroup));
+  await wait(`document.getElementById('public-table-status')?.closest('section')?.textContent.includes('Retirada del portal')`,'La tabla retirada se informa como retirada');
   await browser.close();
-  browser = await launchChrome(origin + '/login', { commandTimeoutMs: 45000 });
-  await login('presidencia_publicacion',fixture.president,{openPanel:false});
-  await navigate(publicationPath);
-  await wait(`Array.from(document.querySelectorAll('button')).some(b=>b.textContent.startsWith('Aprobar y publicar tabla'))`);
-  await browser.evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent.startsWith('Aprobar y publicar tabla')).click()`);
-  await wait(`location.search.includes('publication=published') && document.body.textContent.includes('Tabla publicada con actualización automática')`,'Aprobación y publicación por Presidencia');
-  await navigate('/futbol?liga='+fixture.filters.competitionId);
-  await wait(`document.body.textContent.includes('Tabla de posiciones')`,'Sin partidos publicados, el portal abre directamente Posiciones');
-  await wait(`Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='Posiciones')`);
-  await browser.evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Posiciones').click()`);
-  await wait(`document.body.textContent.includes('Tabla de posiciones') && document.body.textContent.includes('Navegador uno')`,'Tabla aprobada visible en el portal');
-  console.log('Tabla: botones reales de preparar y aprobar/publicar, con NextAuth, rol Preview/RLS y consulta pública: OK');
+  browser = await launchChrome(origin + '/futbol?liga=' + fixture.filters.competitionId, { commandTimeoutMs: 45000 });
+  await wait(`document.body?.textContent.includes('Tabla de posiciones')`,'Sin partidos publicados, el portal abre directamente Posiciones');
+  await wait(`!!document.getElementById('public-standings-group')`,'Selector de categoría y grupo');
+  await wait(`document.body?.textContent.includes('Águilas')`,'Tabla vigente del primer grupo');
+  assert.equal(await browser.evaluate(`!!document.querySelector('[role="option"][data-value="${fixture.correctionGroup}"]') || document.body?.textContent.includes('Corrección uno')`),false,'La tabla retirada no se muestra');
+  await choose('public-standings-group', fixture.browserPublicationGroup);
+  await wait(`document.body?.textContent.includes('Navegador uno') && document.body?.textContent.includes('Hasta la jornada 1')`,'Tabla vigente del grupo elegido');
+  await choose('public-standings-group', fixture.empty);
+  await wait(`document.body?.textContent.includes('Sin partidos uno') && document.body?.textContent.includes('Aún no hay resultados oficiales') && !document.body?.textContent.includes('Retirado sintético')`,'Tabla inicial con inscripciones válidas');
+  console.log('Tabla pública automática: Clasificación sin aprobación, retirada, portal anónimo por grupo y tabla inicial: OK');
   console.log('PDGLD-151: Chrome + NextAuth/HTTP/PostgreSQL reales con gestor_ligas_preview y RLS: menú, totales, filtros, FormData, teclado, vacío, empate, jornada, ámbito ajeno y anónimo: aprobados.');
   console.log('Claro/oscuro, escritorio/móvil: capturas sintéticas guardadas en el directorio de validación configurado.');
 } finally {

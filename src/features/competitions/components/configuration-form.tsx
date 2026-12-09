@@ -7,6 +7,7 @@ import { FormDialog } from "@/components/ui/form-dialog";
 const conflicts: Record<string, string> = {
   TEAM_REGISTRATION_ALREADY_CLOSED: "Las inscripciones de equipos ya están cerradas.",
   TEAM_REGISTRATION_STILL_OPEN: "Primero cierra las inscripciones de equipos.",
+  STANDINGS_RULES_INCOMPLETE: "No se cerraron las inscripciones: hay resultados oficiales y el reglamento de su categoría no está aprobado, por lo que no se puede publicar la tabla de posiciones. Aprueba el reglamento e inténtalo de nuevo.",
   UNASSIGNED_TEAMS: "Hay equipos inscritos sin grupo asignado. Asígnalos antes de iniciar la competencia.",
   RULES_NOT_APPROVED: "Las categorías deben tener reglamentos aprobados antes de iniciar la competencia. Un borrador no permite iniciar.",
   RULES_PENDING_VALIDATION: "Hay parámetros del reglamento pendientes de validación. Deben resolverse antes de iniciar la competencia.",

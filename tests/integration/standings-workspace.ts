@@ -6,9 +6,10 @@ import { INITIAL_PERMISSION_GRANTS } from '../../prisma/permissions-data';
 import { hashPassword } from '../../src/server/auth/password';
 import { getPrisma } from '../../src/server/db/prisma';
 import { AuthorizationError } from '../../src/server/auth/authorization';
-import { calculateForActor, recalculateAfterOfficialCorrectionInTransaction } from '../../src/features/standings/server/service';
+import { calculateForActor, publishSeasonStandingsInTransaction, recalculateAfterOfficialCorrectionInTransaction, refreshPublishedStandingsInTransaction } from '../../src/features/standings/server/service';
 import { getStandingWorkspaceForActor, StandingFilterError } from '../../src/features/standings/server/queries';
-import {changeStandingPublication} from '../../src/features/public-portal/server/standing-publications';
+import {withdrawPublication} from '../../src/features/public-portal/server/withdraw-publication';
+import {isTransactionConflict} from '../../src/server/db/transaction-conflict';
 import {readPublicFootball} from '../../src/features/public-portal/server/public-read';
 
 async function main() {
@@ -105,53 +106,76 @@ try {
   await query("UPDATE sports_management.user_roles SET starts_at=now()-interval '2 days',ends_at=now()-interval '1 day' WHERE id=$1", [assignment]);
   await assert.rejects(getStandingWorkspaceForActor(secretary, filters), AuthorizationError);
   await query('UPDATE sports_management.user_roles SET ends_at=NULL WHERE id=$1', [assignment]);
-  const scheduler=await user('programador_publicacion'),president=await user('presidencia_publicacion'),foreignPresident=await user('presidencia_ajena');
-  for(const [actor,role,league] of [[scheduler,'SCHEDULER',competitionId],[president,'EXECUTIVE_PRESIDENT',competitionId],[foreignPresident,'EXECUTIVE_PRESIDENT',otherLeague]]){
-    await query('INSERT INTO sports_management.user_roles(user_id,role_id,league_id) SELECT $1,id,$3 FROM sports_management.roles WHERE code=$2',[actor,role,league]);
+  // PDGLD-81: la tabla pública se publica al cerrar inscripciones, sin preparar ni aprobar.
+  const scheduler=await user('programador_publicacion'),president=await user('presidencia_publicacion');
+  for(const [actor,role] of [[scheduler,'SCHEDULER'],[president,'EXECUTIVE_PRESIDENT']]){
+    await query('INSERT INTO sports_management.user_roles(user_id,role_id,league_id) SELECT $1,id,$3 FROM sports_management.roles WHERE code=$2',[actor,role,competitionId]);
   }
-  const publication=(await getStandingWorkspaceForActor(scheduler,filters)).table!.publication!;
-  const publicationInput={groupId,matchdayId:publication.matchdayId,fingerprint:publication.fingerprint};
-  await assert.rejects(changeStandingPublication(secretary,{...publicationInput,action:'prepare'}),AuthorizationError);
-  await assert.rejects(changeStandingPublication(president,{...publicationInput,action:'approve-publish'}),/STANDING_PREPARATION_REQUIRED/);
-  const publicationId=await changeStandingPublication(scheduler,{...publicationInput,action:'prepare'});
-  assert.equal(await changeStandingPublication(scheduler,{...publicationInput,action:'prepare'}),publicationId,'Preparar dos veces conserva la misma versión');
-  await assert.rejects(changeStandingPublication(secretary,{...publicationInput,action:'publish'}),/STANDING_APPROVAL_REQUIRED/);
-  await assert.rejects(changeStandingPublication(foreignPresident,{...publicationInput,action:'approve-publish'}),AuthorizationError);
-  await query("INSERT INTO sports_management.user_roles(user_id,role_id,league_id) SELECT $1,id,$2 FROM sports_management.roles WHERE code='EXECUTIVE_PRESIDENT'",[scheduler,competitionId]);
-  await assert.rejects(changeStandingPublication(scheduler,{...publicationInput,action:'approve-publish'}),/STANDING_DIFFERENT_PUBLISHER_REQUIRED/);
-  assert.equal(await changeStandingPublication(president,{...publicationInput,action:'approve-publish'}),publicationId);
-  assert.equal(await changeStandingPublication(president,{...publicationInput,action:'approve-publish'}),publicationId,'Aprobar y publicar es idempotente');
-  const publicTable=await readPublicFootball(competitionId);
-  assert.equal(publicTable.kind,'published','Una tabla publicada se ve aun sin programación publicada');
-  if(publicTable.kind==='published')assert.equal(publicTable.data.standings.length,4);
-  await query('UPDATE sports_management.match_results SET home_score=3,version=version+1 WHERE match_id=$1',[correctedMatch]);
-  await assert.rejects(changeStandingPublication(president,{...publicationInput,action:'approve-publish'}),/STANDING_SOURCE_CHANGED/);
-  const rollbackPublication=new Error('ROLLBACK_AUTOMATIC_PUBLICATION');
-  await assert.rejects(getPrisma().$transaction(async tx=>{
-    await recalculateAfterOfficialCorrectionInTransaction(tx,secretary,groupId,days[0]);
-    const updated=await tx.publications.findFirstOrThrow({where:{type:'STANDINGS',status:'PUBLISHED',standing_versions:{group_id:groupId}},select:{id:true,previous_publication_id:true,public_data:true}});
-    assert.notEqual(updated.id,publicationId);
-    assert.equal(updated.previous_publication_id,publicationId);
-    assert.equal((updated.public_data as {automatic:boolean}).automatic,true);
-    const count=await tx.publications.count({where:{type:'STANDINGS',standing_versions:{group_id:groupId}}});
-    await recalculateAfterOfficialCorrectionInTransaction(tx,secretary,groupId,days[0]);
-    assert.equal(await tx.publications.count({where:{type:'STANDINGS',standing_versions:{group_id:groupId}}}),count);
-    await tx.publications.update({where:{id:updated.id},data:{status:'WITHDRAWN'},select:{id:true}});
-    await recalculateAfterOfficialCorrectionInTransaction(tx,secretary,groupId,days[0]);
-    assert.equal(await tx.publications.count({where:{type:'STANDINGS',status:'PUBLISHED',standing_versions:{group_id:groupId}}}),0);
-    throw rollbackPublication;
-  },{isolationLevel:'Serializable',timeout:60000}),error=>error===rollbackPublication);
-  assert.equal((await getStandingWorkspaceForActor(secretary,{...filters,matchdayId:days[0]})).table!.publication!.status,'PUBLISHED','Otra jornada no exige publicar otra vez');
-  await query('UPDATE sports_management.match_results SET home_score=2,version=version-1 WHERE match_id=$1',[correctedMatch]);
-  const emptyPublication=(await getStandingWorkspaceForActor(scheduler,{...filters,groupId:empty})).table!.publication!;
-  const emptyInput={groupId:empty,matchdayId:emptyPublication.matchdayId,fingerprint:emptyPublication.fingerprint};
-  await changeStandingPublication(scheduler,{...emptyInput,action:'prepare'});
-  await changeStandingPublication(president,{...emptyInput,action:'approve-publish'});
-  const emptyPublic=await readPublicFootball(competitionId);
-  assert.equal(emptyPublic.kind,'published');
-  if(emptyPublic.kind==='published')assert.ok(emptyPublic.data.standings.every(row=>row.position===null&&row.pj===0),'No se inventan posiciones en un grupo sin resultados');
-  console.log('Publicación de tabla: permisos, separación de personas, corte obsoleto, aprobación, reintento y portal sin partidos: OK');
-  writeFileSync(process.env.STANDINGS_MANIFEST!, JSON.stringify({ secretary, outsider, scheduler, president, password, filters, pending, empty, browserPublicationGroup, matchdays: days }), { mode: 0o600 });
+  // Una inscripción retirada no forma parte de la tabla inicial.
+  const withdrawnTeam=await team(empty,'Retirado sintético');
+  // Grupo propio para corrección y retirada: el recorrido de Chrome conserva el Grupo A intacto.
+  const correctionGroup=await makeGroup('Grupo corrección');
+  const correctionTeams=await Promise.all(['Corrección uno','Corrección dos'].map(name=>team(correctionGroup,name)));
+  const correctionMatch=await match(correctionGroup,days[0],correctionTeams[0],correctionTeams[1],2,0);
+  await query("UPDATE sports_management.season_teams SET status='WITHDRAWN' WHERE id=$1",[withdrawnTeam]);
+  const withRetry=async <T,>(run:()=>Promise<T>):Promise<T>=>{for(let attempt=0;;attempt++){try{return await run();}catch(error){if(attempt>=4||!isTransactionConflict(error))throw error;}}};
+  const serializable={isolationLevel:'Serializable' as const,timeout:60000};
+  assert.equal((await getStandingWorkspaceForActor(scheduler,{...filters,groupId:empty})).publicTable!.state,'REGISTRATION_OPEN');
+  assert.equal(await withRetry(()=>getPrisma().$transaction(tx=>refreshPublishedStandingsInTransaction(tx,admin,groupId),serializable)),'REGISTRATION_OPEN','Un resultado no publica mientras las inscripciones siguen abiertas');
+  assert.equal((await readPublicFootball(competitionId)).kind,'empty','Con inscripciones abiertas no hay tabla pública');
+  // Mismo efecto que advanceSeason(close-registrations) dentro de su transacción.
+  // El endpoint completo requiere sesión y se cubre en el recorrido de navegador.
+  const close=()=>withRetry(()=>getPrisma().$transaction(async tx=>{
+    await tx.$queryRaw`SELECT set_config('app.user_id',${admin},true),set_config('app.reason','PDGLD-81: cierre sintético de inscripciones',true)`;
+    await tx.$executeRaw`UPDATE sports_management.seasons SET team_registration_closed_at=coalesce(team_registration_closed_at,now()) WHERE id=${seasonId}::uuid`;
+    return publishSeasonStandingsInTransaction(tx,admin,seasonId);
+  },serializable));
+  const publishedTables=async()=>Number((await query("SELECT count(*)::int n FROM sports_management.publications WHERE type='STANDINGS' AND status='PUBLISHED' AND league_id=$1",[competitionId]))[0].n);
+  assert.deepEqual((await close()).map(item=>item.outcome),['PUBLISHED','PUBLISHED','PUBLISHED','PUBLISHED','PUBLISHED'],'Cada grupo recibe su tabla al cerrar');
+  assert.equal(await publishedTables(),5);
+  await Promise.all([close(),close()]);
+  assert.equal(await publishedTables(),5,'Repetir el cierre o dos solicitudes simultáneas no duplica tablas');
+  const publicView=await readPublicFootball(competitionId);
+  assert.equal(publicView.kind,'published','La tabla aparece aunque no haya partidos publicados');
+  if(publicView.kind!=='published')throw Error('Portal sin tabla');
+  assert.equal(publicView.data.standingTables!.length,5,'Una tabla vigente por categoría y grupo');
+  const emptyTable=publicView.data.standingTables!.find(table=>table.group==='Grupo sin resultados')!;
+  assert.equal(emptyTable.registration,true);
+  assert.deepEqual(emptyTable.rows.map(row=>row.team).sort(),['Sin partidos dos','Sin partidos uno'],'Solo inscripciones válidas');
+  assert.ok(emptyTable.rows.every(row=>row.position===null&&row.pj===0&&row.points===0),'No se inventan posiciones ni desempates');
+  const groupTable=publicView.data.standingTables!.find(table=>table.group==='Grupo A')!;
+  assert.equal(groupTable.label,'Categoría libre sintética · Grupo A · Hasta la jornada 2');
+  assert.equal(groupTable.rows.length,4);
+  for(const privateValue of [...teams,...correctionTeams,withdrawnTeam,admin,'secretaria151@example.invalid','input_fingerprint','calculation_data'])assert.ok(!JSON.stringify(publicView).includes(privateValue),'El portal no expone datos internos');
+  assert.equal((await getStandingWorkspaceForActor(scheduler,{...filters,groupId:empty})).publicTable!.state,'PUBLISHED');
+  assert.equal((await getStandingWorkspaceForActor(secretary,{...filters,matchdayId:days[0]})).publicTable!.state,'PUBLISHED','Otra jornada no exige publicar otra vez');
+  const activeCorrection=async()=>query("SELECT id,previous_publication_id,public_data FROM sports_management.publications WHERE type='STANDINGS' AND status='PUBLISHED' AND public_data->'context'->>'groupId'=$1",[correctionGroup]);
+  const initialCorrection=(await activeCorrection())[0];
+  await calculateForActor(admin,{groupId:correctionGroup,matchdayId:days[0]});
+  assert.equal((await activeCorrection())[0].id,initialCorrection.id,'Un recálculo manual no modifica lo publicado');
+  await query('UPDATE sports_management.match_results SET home_score=3,version=version+1 WHERE match_id=$1',[correctionMatch]);
+  await withRetry(()=>getPrisma().$transaction(tx=>recalculateAfterOfficialCorrectionInTransaction(tx,secretary,correctionGroup,days[0]),serializable));
+  const corrected=await activeCorrection();
+  assert.equal(corrected.length,1);
+  assert.notEqual(corrected[0].id,initialCorrection.id);
+  assert.equal(corrected[0].previous_publication_id,initialCorrection.id,'La versión nueva enlaza con la anterior');
+  assert.equal(corrected[0].public_data.automatic,true);
+  assert.equal(corrected[0].public_data.standings.find((row:{team:string})=>row.team==='Corrección uno').gf,3,'La corrección oficial actualiza la tabla pública');
+  await withRetry(()=>getPrisma().$transaction(tx=>recalculateAfterOfficialCorrectionInTransaction(tx,secretary,correctionGroup,days[0]),serializable));
+  assert.equal((await activeCorrection())[0].id,corrected[0].id,'Reintentar la actualización no crea otra versión');
+  // Retirar una versión ya sustituida oculta la vigente del grupo.
+  await withdrawPublication(president,{publicationId:initialCorrection.id,reason:'Retiro sintético de la tabla del grupo de corrección'});
+  assert.equal((await activeCorrection()).length,0);
+  await close();
+  await query('UPDATE sports_management.match_results SET home_score=4,version=version+1 WHERE match_id=$1',[correctionMatch]);
+  assert.equal(await withRetry(()=>getPrisma().$transaction(tx=>refreshPublishedStandingsInTransaction(tx,secretary,correctionGroup),serializable)),'WITHDRAWN');
+  assert.equal((await activeCorrection()).length,0,'Una tabla retirada no reaparece por reintentos ni resultados posteriores');
+  assert.equal((await getStandingWorkspaceForActor(secretary,{...filters,groupId:correctionGroup})).publicTable!.state,'WITHDRAWN');
+  const afterWithdrawal=await readPublicFootball(competitionId);
+  assert.ok(afterWithdrawal.kind==='published'&&!afterWithdrawal.data.standingTables!.some(table=>table.group==='Grupo corrección'));
+  assert.ok(afterWithdrawal.kind==='published'&&afterWithdrawal.data.standingTables!.some(table=>table.group==='Grupo A'),'La retirada afecta solo a su grupo');
+  console.log('Tabla pública automática: cierre, inscripciones válidas, sin duplicados, recálculo manual, corrección, retirada y portal por grupo: OK');
+  writeFileSync(process.env.STANDINGS_MANIFEST!, JSON.stringify({ secretary, outsider, scheduler, president, password, filters, pending, empty, browserPublicationGroup, correctionGroup, matchdays: days }), { mode: 0o600 });
   console.log('PDGLD-151: totales, procedencia, lectura sin escrituras, filtros, ámbitos, revocación, empates y versión obsoleta: aprobados.');
 } finally { await getPrisma().$disconnect(); await db.end(); }
 

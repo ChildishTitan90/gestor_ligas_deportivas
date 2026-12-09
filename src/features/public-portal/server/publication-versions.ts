@@ -10,6 +10,11 @@ function canonical(value: unknown): string {
   return JSON.stringify(value) ?? "null";
 }
 
+/** Compara JSON sin depender del orden de claves que devuelve jsonb. */
+export function sameJson(left: unknown, right: unknown) {
+  return canonical(left) === canonical(right);
+}
+
 /** La referencia persistida debe coincidir con la copia revisada y la fuente vigente. */
 export function publicationSourceMatches(reference: Prisma.JsonValue | null, stored: Prisma.JsonValue, current: Snapshot) {
   const snapshot = stored as { source?: unknown };
