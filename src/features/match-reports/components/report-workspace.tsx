@@ -16,7 +16,7 @@ import type { ReportReceipt } from "../contract";
 import { reportErrorMessage } from "../feedback";
 import { REPORT_DEMO_PATH } from "../demo-data";
 import { offlinePreviewPath, type PreviewCaptureCase } from "../offline-preview";
-import { reviewReportPresentation } from "../presentation-review";
+import { reviewReportPresentation, reportCaptureProgress } from "../presentation-review";
 import type { CaptainSignature, MatchReportPresentation, ReportDemoData, ReportLineup } from "../types";
 import { ReportClosing } from "./report-closing";
 import { EventDialog, PeriodDialog } from "./report-entry-dialogs";
@@ -114,8 +114,7 @@ export function ReportWorkspace({ data, live, offlinePreview, device }: { data: 
     : device.syncing ? "Espera a que termine la sincronización para confirmar el resultado." : "");
   const locked = confirmed || !match.status.captureAllowed || (device ? device.locked : ["saving", "stale", "uncertain", "denied", "session"].includes(state));
   const sealed = Boolean(report.lineupsLock) || confirmed;
-  const fullReportConfirmed = confirmed && !report.noShow;
-  const completedSteps = [Boolean(report.lineupsLock) || fullReportConfirmed, fullReportConfirmed, fullReportConfirmed, fullReportConfirmed, fullReportConfirmed];
+  const completedSteps = reportCaptureProgress({ ...data, match },report);
   const sealIssues = lineupSealIssues(data, report);
   const invalidJerseys = Object.keys(jerseyErrors(data, report)).length > 0;
   const eventLocked = locked || !sealed || match.status.code !== "IN_PROGRESS";

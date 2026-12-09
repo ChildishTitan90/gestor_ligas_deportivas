@@ -3,6 +3,7 @@ import test from "node:test";
 import { randomUUID } from "node:crypto";
 import { createReportDemo } from "./demo-data";
 import { createReportClient, prepareReportAttempt } from "./report-client";
+import { reportCaptureProgress } from "./presentation-review";
 
 test("la operación conserva la incomparecencia al preparar el envío", () => {
   const data = createReportDemo();
@@ -11,6 +12,41 @@ test("la operación conserva la incomparecencia al preparar el envío", () => {
     expectedMatchVersion: 2, snapshot: data.report });
   assert.equal(attempt.command.kind, "record-no-show");
   assert.deepEqual(attempt.command.draft.noShow, data.report.noShow);
+});
+
+test("avance de captura: las etapas completas no esperan al cierre oficial ni acreditan datos faltantes",()=>{
+  const data=createReportDemo("confirmed");
+  const report=structuredClone(data.report);
+  report.status="DRAFT";
+  assert.deepEqual(reportCaptureProgress(data,report),[true,true,true,true,false]);
+  report.signatures={};
+  assert.deepEqual(reportCaptureProgress(data,report),[true,true,true,false,false]);
+  report.score={home:null,away:null};
+  assert.deepEqual(reportCaptureProgress(data,report),[true,true,false,false,false]);
+  report.lineupsLock=null;
+  assert.deepEqual(reportCaptureProgress(data,report),[false,false,false,false,false]);
+  report.status="CONFIRMED";
+  assert.deepEqual(reportCaptureProgress(data,report),[true,true,true,true,true]);
+  report.noShow={absent:"BOTH",notes:"Ambos equipos ausentes"};
+  assert.deepEqual(reportCaptureProgress(data,report),[false,false,false,false,false]);
+});
+
+test("un guardado lento recibe acuse después del antiguo límite de 20 segundos",async t=>{
+  t.mock.timers.enable({apis:["setTimeout"]});
+  t.mock.method(AbortSignal,"timeout",(delay:number)=>{
+    const controller=new AbortController();
+    setTimeout(()=>controller.abort(new DOMException("Tiempo agotado","TimeoutError")),delay);
+    return controller.signal;
+  });
+  t.mock.method(globalThis,"fetch",(_path:unknown,init?:RequestInit)=>new Promise<Response>((resolve,reject)=>{
+    init?.signal?.addEventListener("abort",()=>reject(init.signal!.reason),{once:true});
+    setTimeout(()=>resolve(Response.json({operationId:"slow-receipt"})),25000);
+  }));
+  const data=createReportDemo();
+  const request=createReportClient(randomUUID(),data).send({id:randomUUID(),kind:"save",expectedMatchVersion:3,expectedReportVersion:2,snapshot:data.report});
+  await Promise.resolve(); await Promise.resolve();
+  t.mock.timers.tick(25000);
+  assert.equal((await request).operationId,"slow-receipt");
 });
 
 test("reloj preparado: primer envío conectado y recuperación conservan UUID y contenido", async t => {

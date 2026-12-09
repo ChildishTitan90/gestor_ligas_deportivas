@@ -9,7 +9,7 @@ export function StandingsTable({ table, context, fixedCutHref }: {
 }) {
   const pending = table.rows.some(row => row.rank === null);
   const version = table.version === null ? 'Vista actual sin versión guardada'
-    : `Clasificación v${table.version} · ${table.status === 'VALIDATED' ? 'Validada' : 'Cálculo interno sin validar'}`;
+    : `Clasificación v${table.version} · ${table.status === 'VALIDATED' ? 'Validada' : table.publication?.status==='PUBLISHED'&&table.publication.preliminary ? 'Tabla preliminar publicada' : 'Cálculo interno sin validar'}`;
   return <section aria-labelledby="standing-table-heading" className="space-y-4">
     <div className="space-y-4 rounded-2xl border border-border bg-surface p-4 sm:p-5">
       <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">

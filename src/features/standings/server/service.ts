@@ -7,6 +7,7 @@ import { draftSchema } from '@/features/match-reports/contract';
 import { proposedNoShowScore } from '@/features/match-reports/no-show';
 import { isTransactionConflict } from '@/server/db/transaction-conflict';
 import { getPrisma } from '@/server/db/prisma';
+import { assertPortalAuthority } from '@/features/public-portal/server/portal-access';
 import { requireOperationalUser } from '@/server/auth/session';
 import { assertPermission, lockAuthorization } from '@/server/auth/authorization';
 import { eventStatistics, type StandingEvent } from '../event-statistics';
@@ -105,6 +106,15 @@ async function materializeStandings(tx: Tx, actorId: string, scope: Awaited<Retu
   for (const row of rows) await tx.$executeRaw`INSERT INTO sports_management.standing_entries(standing_version_id,group_id,season_id,season_team_id,rank,played,won,drawn,lost,score_for,score_against,points)
     VALUES(${version.id}::uuid,${groupId}::uuid,${seasonId}::uuid,${row.teamId}::uuid,${row.rank}::integer,${row.played},${row.won},${row.drawn},${row.lost},${row.scoreFor},${row.scoreAgainst},${row.points})`;
   return { ...version, reused: false, data };
+}
+
+/** Preparar la copia pública no concede UPDATE general de competencias.
+ * Exige el permiso real de propuesta del portal y la lectura del corte. */
+export async function prepareStandingForPublicationInTransaction(tx: Tx, actorId:string, input:unknown) {
+  const scope=await context(tx,actorId,input,false);
+  if(scope.seasonStatus==='CLOSED')throw Error('CLOSED_SEASON');
+  await assertPortalAuthority(tx,actorId,'CREATE',{seasonId:scope.seasonId});
+  return materializeStandings(tx,actorId,scope);
 }
 /** Derived effect of an authorized confirmation, never a general competitions write.
  * All scope and official evidence are read from this transaction, not the command.

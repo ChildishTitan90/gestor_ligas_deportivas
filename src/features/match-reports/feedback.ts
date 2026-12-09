@@ -54,4 +54,18 @@ const messages: Record<string, string> = {
   CLOSED_SEASON: "La temporada está cerrada. La cédula solo puede consultarse.",
   INVALID_PAYLOAD: "Revisa los datos de la captura antes de volver a guardar.",
 };
-export function reportErrorMessage(code: string) { return messages[code] ?? "El servidor rechazó la captura. Revisa sus datos y consulta el partido actualizado."; }
+export function reportErrorMessage(code: string) {
+  if (code==="REPORT_OPERATION_TIMEOUT" || code==="OPERATION_UNAVAILABLE") return "El servidor no pudo terminar a tiempo. Conservamos la operación; consulta su acuse antes de reenviarla.";
+  return messages[code] ?? "El servidor rechazó la captura. Revisa sus datos y consulta el partido actualizado.";
+}
+
+export function preparationErrorMessage(error: unknown) {
+  if (error instanceof Error && error.name==="TimeoutError") return "La preparación tardó demasiado. Conservamos tus capturas anteriores. Reintenta con conexión; la copia nueva aún no está lista.";
+  const code=error instanceof Error ? error.message : "";
+  if (code==="SESSION_EXPIRED") return "Tu sesión venció. Inicia sesión con la misma cuenta y vuelve a preparar el partido.";
+  if (code==="REPORT_OPERATION_TIMEOUT" || code==="OPERATION_UNAVAILABLE") return "El servidor no pudo preparar el partido a tiempo. Reintenta; la copia nueva aún no está lista.";
+  if (code==="OFFLINE_RESOURCES_INCOMPLETE" || code==="OFFLINE_WORKER_NOT_READY") return "No terminó la descarga de los recursos sin conexión. Conservamos tus capturas. Reintenta con conexión.";
+  if (error instanceof Error && error.name==="QuotaExceededError") return "No hay espacio suficiente en este navegador. Libera espacio sin borrar capturas pendientes y vuelve a preparar el partido.";
+  if (code==="FORBIDDEN" || code==="PREPARATION_DENIED") return "No tienes acceso para preparar este partido. Revisa tu sesión y la designación arbitral.";
+  return "Preparación incompleta. No borres tus capturas. Comprueba la conexión y el almacenamiento del navegador y vuelve a intentarlo.";
+}

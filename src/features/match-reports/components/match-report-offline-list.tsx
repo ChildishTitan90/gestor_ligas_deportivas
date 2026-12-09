@@ -7,6 +7,7 @@ import { primaryButton, secondaryButton } from "./report-shared";
 import { readLocalReports, subscribeReports, type LocalReport } from "../offline/store.client";
 import { prepareLocalReport } from "../offline/prepare.client";
 import { offlineSupport } from "../offline/resources.client";
+import { preparationErrorMessage } from "../feedback";
 
 const subscribeCapabilities = () => () => {};
 export function MatchReportOfflineList({ matches, actorId }: { matches: ReportMatchCard[]; actorId: string }) {
@@ -32,9 +33,9 @@ export function MatchReportOfflineList({ matches, actorId }: { matches: ReportMa
       await prepareLocalReport(actorId, matchId);
       setIncomplete(null);
       setConsent(null);
-    } catch {
+    } catch (failure) {
       setIncomplete(matchId);
-      setError("Preparación incompleta. Comprueba la conexión y el espacio disponible. Puedes reintentar o capturar con conexión.");
+      setError(preparationErrorMessage(failure));
     } finally { setPreparing(null); }
   }
   return <div className="space-y-4">

@@ -14,6 +14,8 @@ const privateRoot = mkdtempSync(join(root, '.env-standings-ui-'));
 const nonce = randomBytes(8).toString('hex');
 const container = `pdgld151-${nonce}`;
 const database = `pdgld48_test_${nonce}`;
+const postgresImage=process.env.PDGLD_STANDINGS_POSTGRES_IMAGE ?? 'postgres:15-bookworm';
+assert.ok(['postgres:15','postgres:15-bookworm'].includes(postgresImage),'Imagen PostgreSQL de pruebas no autorizada');
 const manifestPath = join(privateRoot, 'manifest.json');
 const origin = 'http://127.0.0.1:3193';
 const base = { ...childEnvironment(process.env), NEXTAUTH_URL: origin, NEXTAUTH_SECRET: randomBytes(48).toString('hex'),
@@ -102,7 +104,7 @@ async function screenshot(name, width, height, theme) {
   const metrics = await browser.command('Page.getLayoutMetrics');
   const clip = { x: 0, y: 0, width, height: Math.ceil(metrics.cssContentSize.height), scale: 1 };
   const png = await browser.command('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip });
-  const directory = resolve('docs/validation/pdgld151'); mkdirSync(directory, { recursive: true });
+  const directory = resolve(process.env.STANDINGS_SCREENSHOTS_DIR ?? 'docs/validation/pdgld151'); mkdirSync(directory, { recursive: true });
   writeFileSync(join(directory, name), Buffer.from(png.data, 'base64'));
 }
 try {
@@ -110,7 +112,7 @@ try {
   await new Promise((resolve, reject) => { probe.once('error', reject); probe.listen(3193, '127.0.0.1', resolve); });
   await new Promise(resolve => probe.close(resolve));
   docker(['create', '--name', container, '--label', 'pdgld.ticket=PDGLD-151', '--env', 'POSTGRES_HOST_AUTH_METHOD=trust',
-    '--env', `POSTGRES_DB=${database}`, '--publish', '127.0.0.1::5432', '--tmpfs', '/var/lib/postgresql/data:rw,nosuid,nodev', 'postgres:15-bookworm']);
+    '--env', `POSTGRES_DB=${database}`, '--publish', '127.0.0.1::5432', '--tmpfs', '/var/lib/postgresql/data:rw,nosuid,nodev', postgresImage]);
   created = true; docker(['start', container]);
   const mapping = /^127\.0\.0\.1:(\d+)$/.exec(docker(['port', container, '5432/tcp'])); assert.ok(mapping);
   for (let n = 0; ; n++) {
@@ -237,8 +239,29 @@ try {
   assert.ok(!html.includes('Águilas') && !html.includes('calculation_data') && !html.includes('input_fingerprint'));
   await browser.command('Network.clearBrowserCookies'); await browser.command('Page.navigate', { url: origin + path(fixture.filters.groupId) });
   await wait(`location.pathname==='/login'`);
+  await browser.close();
+  browser = await launchChrome(origin + '/login', { commandTimeoutMs: 45000 });
+  await login('programador_publicacion',fixture.scheduler,{openPanel:false});
+  const publicationPath=path(fixture.filters.groupId)+'&matchdayId='+fixture.matchdays[0];
+  await navigate(publicationPath);
+  await wait(`Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='Preparar tabla para publicación')`);
+  await browser.evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Preparar tabla para publicación').click()`);
+  await wait(`location.search.includes('publication=prepared') && document.body.textContent.includes('Tabla preparada')`,'Preparación de tabla por Programación');
+  await browser.close();
+  browser = await launchChrome(origin + '/login', { commandTimeoutMs: 45000 });
+  await login('presidencia_publicacion',fixture.president,{openPanel:false});
+  await navigate(publicationPath);
+  await wait(`Array.from(document.querySelectorAll('button')).some(b=>b.textContent.startsWith('Aprobar y publicar tabla'))`);
+  await browser.evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent.startsWith('Aprobar y publicar tabla')).click()`);
+  await wait(`location.search.includes('publication=published') && document.body.textContent.includes('Esta versión de la tabla ya está publicada')`,'Aprobación y publicación por Presidencia');
+  await navigate('/futbol?liga='+fixture.filters.competitionId);
+  await wait(`document.body.textContent.includes('Tabla de posiciones')`,'Sin partidos publicados, el portal abre directamente Posiciones');
+  await wait(`Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='Posiciones')`);
+  await browser.evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Posiciones').click()`);
+  await wait(`document.body.textContent.includes('Tabla de posiciones') && document.body.textContent.includes('Águilas')`,'Tabla aprobada visible en el portal');
+  console.log('Tabla: botones reales de preparar y aprobar/publicar, con NextAuth, rol Preview/RLS y consulta pública: OK');
   console.log('PDGLD-151: Chrome + NextAuth/HTTP/PostgreSQL reales con gestor_ligas_preview y RLS: menú, totales, filtros, FormData, teclado, vacío, empate, jornada, ámbito ajeno y anónimo: aprobados.');
-  console.log('Claro/oscuro, escritorio/móvil: capturas sintéticas guardadas en docs/validation/pdgld151.');
+  console.log('Claro/oscuro, escritorio/móvil: capturas sintéticas guardadas en el directorio de validación configurado.');
 } finally {
   if (browser) await browser.close();
   if (server && server.exitCode === null) { server.kill('SIGTERM'); await Promise.race([serverExit, pause(5000)]); if (server.exitCode === null) { server.kill('SIGKILL'); await serverExit; } }

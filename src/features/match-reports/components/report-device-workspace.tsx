@@ -5,7 +5,7 @@ import { ActionLink } from "@/components/ui/action-link";
 import { FormDialog } from "@/components/ui/form-dialog";
 import { ReportClientError, type ReportOperation } from "../report-client";
 import type { MatchReportPresentation, ReportDemoData } from "../types";
-import { reportErrorMessage } from "../feedback";
+import { reportErrorMessage, preparationErrorMessage } from "../feedback";
 import { jerseyErrors } from "../lineup-rules";
 import { readLocalReport, updateLocalReport, writeLocalReport, subscribeReports, type LocalReport } from "../offline/store.client";
 import { downloadOwnReport, prepareLocalReport } from "../offline/prepare.client";
@@ -51,7 +51,7 @@ export function ReportDeviceWorkspace({ actorId, initialData, restored, onlineRe
     try {
       const next = await prepareLocalReport(actorId, initialData!.match.id);
       setRecord(next); setConsent(false);
-    } catch { setProblem("No se pudo habilitar el borrador local. Comprueba sesión, designación y espacio antes de reintentar."); }
+    } catch (failure) { setProblem(preparationErrorMessage(failure)); }
     finally { setStarting(false); }
   }
   if (record) return <DeviceCapture key={record.draftId} initial={record} serverReference={initialData} />;
@@ -159,7 +159,7 @@ function DeviceCapture({ initial, serverReference }: { initial: LocalReport; ser
         apply(local);
       }
       if (!local.pending.length) {
-        const response = await fetch(`/api/match-reports/${matchId}`, { cache: "no-store", headers: { "X-Expected-Actor-Id": actorId }, signal: AbortSignal.timeout(20000) });
+        const response = await fetch(`/api/match-reports/${matchId}`, { cache: "no-store", headers: { "X-Expected-Actor-Id": actorId }, signal: AbortSignal.timeout(90000) });
         if (!response.ok) throw new ReportClientError("REFERENCE_UNAVAILABLE", response.status);
         const reference = await response.json() as ReportDemoData;
         if (reference.match.version !== local.data.match.version || reference.report.version !== local.data.report.version || reference.match.status.code !== local.data.match.status.code) {

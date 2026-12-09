@@ -1,4 +1,4 @@
-import {readMatchCredentialImage} from "../../src/features/match-reports/server/player-credentials";
+import {readMatchCredentialImage,matchCredentials} from "../../src/features/match-reports/server/player-credentials";
 import {ensurePlayerCredentialForActor} from "../../src/features/players/server/credential-service";
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
@@ -85,6 +85,11 @@ export async function runReportAcceptance(f: Fixture) {
     const offlineSnapshot = await prepareOwnReport(actors.arbitro,match);
     assert.equal(offlineSnapshot.actorId,actors.arbitro);
     assert.ok(offlineSnapshot.data.players.every(player=>player.photoUrl===null));
+    for (const player of offlineSnapshot.data.players.filter(player=>credentialIds.has(player.id))) {
+      assert.ok(player.credential?.imageUrl?.startsWith('data:image/png;base64,'),'La preparación incluye la credencial autorizada sin otra petición de Storage');
+    }
+    const foreignCredential=await getPrisma().$transaction(tx=>matchCredentials(tx,[{registrationId:registrations[0],sealedDocumentId:credentialIds.get(registrations[1])}],match,true));
+    assert.equal(foreignCredential.get(registrations[0]),null,'El lote nunca incluye la credencial sellada de otra persona');
     await assert.rejects(prepareOwnReport(actors.capturistaAjeno,match));
     assert.equal((await prepareOwnReport(actors.capturista,match)).actorId,actors.capturista);
     const credentialImage=await readMatchCredentialImage(actors.arbitro,match,registrations[0],credentialIds.get(registrations[0])!);

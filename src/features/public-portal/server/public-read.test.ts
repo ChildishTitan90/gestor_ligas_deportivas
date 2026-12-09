@@ -32,3 +32,22 @@ test("el resultado oficial conserva la cancha oculta por la programación aproba
   assert.equal(venueForOfficialResult("Cancha Central", { policy: { venue: true } }), "Cancha Central");
   assert.equal(venueForOfficialResult("Cancha Central", null), "Cancha Central");
 });
+
+test('tabla sin partidos publicados: conserva posiciones pendientes y exige validación',async()=>{
+  const source={standingVersionId:uuid(70)};
+  const row={id:uuid(71),type:'STANDINGS',league_id:uuid(72),season_id:uuid(73),match_id:null,standing_version_id:source.standingVersionId,standing_versions:{status:'VALIDATED'},source_ref:source,published_at:new Date(),leagues:{name:'Liga sintética'},seasons:{name:'Temporada',sports:{code:'SOCCER'}},public_data:{formatVersion:1,source,context:{groupId:uuid(74),category:'Libre',group:'General',matchday:1},standings:[{position:null,team:'Equipo sin partidos',pj:0,pg:0,pe:0,pp:0,gf:0,gc:0,dg:0,points:0}]}};
+  const db={publications:{findMany:async()=>[row],findFirst:async()=>row}} as unknown as Parameters<typeof readPublicFootballFrom>[0];
+  const data=await readPublicFootballFrom(db,uuid(72));
+  assert.equal(data.kind,'published');
+  if(data.kind==='published'){
+    assert.equal(data.data.matches.length,0);
+    assert.equal(data.data.standings[0].position,null);
+    assert.equal(data.data.standingsLabel,'Libre · General · Jornada 1');
+  }
+  row.standing_versions.status='CALCULATED';
+  assert.deepEqual(await readPublicFootballFrom(db,uuid(72)),{kind:'empty'});
+  Object.assign(row.public_data,{preliminary:true});
+  const preliminary=await readPublicFootballFrom(db,uuid(72));
+  assert.equal(preliminary.kind,'published');
+  if(preliminary.kind==='published')assert.equal(preliminary.data.standingsPreliminary,true);
+});
