@@ -12,7 +12,7 @@ const publicMatch = z.strictObject({ id: z.uuid(), category: z.string().max(200)
 const snapshot = z.strictObject({ formatVersion: z.literal(1), source: z.strictObject({ reportId: z.uuid(), reportVersion: z.number().int(), resultVersion: z.number().int(), matchVersion: z.number().int() }), match: publicMatch });
 const scheduleSnapshot = z.strictObject({ formatVersion: z.literal(1), source: z.strictObject({ matchVersion: z.number().int(), proposalId: z.uuid(), proposalVersion: z.number().int(), liveReportId: z.uuid().optional(), liveReportVersion: z.number().int().optional() }), policy: z.strictObject({ venue: z.boolean(), liveEvents: z.boolean().optional() }), match: publicMatch });
 const standing = z.strictObject({ position:z.number().int().nullable(),team:z.string(),pj:z.number().int(),pg:z.number().int(),pe:z.number().int(),pp:z.number().int(),gf:z.number().int(),gc:z.number().int(),dg:z.number().int(),points:z.number() });
-const standingSnapshot = z.strictObject({ formatVersion:z.literal(1),source:z.strictObject({standingVersionId:z.uuid()}),preliminary:z.boolean().optional(),context:z.strictObject({groupId:z.uuid(),category:z.string(),group:z.string(),matchday:z.number().int()}).optional(),standings:z.array(standing).max(100) });
+const standingSnapshot = z.strictObject({ formatVersion:z.literal(1),automatic:z.boolean().optional(),source:z.strictObject({standingVersionId:z.uuid()}),preliminary:z.boolean().optional(),context:z.strictObject({groupId:z.uuid(),category:z.string(),group:z.string(),matchday:z.number().int()}).optional(),standings:z.array(standing).max(100) });
 
 /** Consulta anónima limitada a copias publicadas; jamás consulta la cédula privada. */
 export async function listPublicFootballLeagues(): Promise<{ id: string; name: string }[]> {
@@ -42,7 +42,7 @@ export async function readPublicFootballFrom(db: Pick<Prisma.TransactionClient, 
   const validTable=(row:typeof rows[number])=>{
     if(row.type!=="STANDINGS")return false;
     const parsed=standingSnapshot.safeParse(row.public_data);
-    return parsed.success&&(row.standing_versions?.status==='VALIDATED'||row.standing_versions?.status==='CALCULATED'&&parsed.data.preliminary===true)&&row.standing_version_id===parsed.data.source.standingVersionId&&publicationSourceMatches(row.source_ref,row.public_data,parsed.data);
+    return parsed.success&&(row.standing_versions?.status==='VALIDATED'||row.standing_versions?.status==='CALCULATED'&&(parsed.data.preliminary===true||parsed.data.automatic===true))&&row.standing_version_id===parsed.data.source.standingVersionId&&publicationSourceMatches(row.source_ref,row.public_data,parsed.data);
   };
   const first = rows.find(row => validMatch(row)||validTable(row));
   if (!first) return { kind: "empty" };
@@ -53,7 +53,7 @@ export async function readPublicFootballFrom(db: Pick<Prisma.TransactionClient, 
     if (match && (!unique.has(match.id) || (row.type === "RESULTS" && !unique.get(match.id)?.result)))
       unique.set(match.id, { match, result: row.type === "RESULTS" });
   }
-  const publishedTable = await db.publications.findFirst({ where: { league_id:first.league_id,season_id:first.season_id,type:"STANDINGS",status:"PUBLISHED",OR:[{standing_versions:{status:"VALIDATED"}},{standing_versions:{status:"CALCULATED"},public_data:{path:['preliminary'],equals:true}}] },orderBy:{published_at:"desc"},select:{public_data:true,source_ref:true,standing_version_id:true} });
+  const publishedTable = await db.publications.findFirst({ where: { league_id:first.league_id,season_id:first.season_id,type:"STANDINGS",status:"PUBLISHED",OR:[{standing_versions:{status:"VALIDATED"}},{standing_versions:{status:"CALCULATED"},public_data:{path:['preliminary'],equals:true}},{standing_versions:{status:"CALCULATED"},public_data:{path:['automatic'],equals:true}}] },orderBy:{published_at:"desc"},select:{public_data:true,source_ref:true,standing_version_id:true} });
   const parsedTable = publishedTable ? standingSnapshot.safeParse(publishedTable.public_data) : null;
   const standings = parsedTable?.success && publishedTable?.standing_version_id === parsedTable.data.source.standingVersionId &&
     publicationSourceMatches(publishedTable.source_ref, publishedTable.public_data, parsedTable.data) ? parsedTable.data.standings : [];

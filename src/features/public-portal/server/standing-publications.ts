@@ -4,7 +4,7 @@ import {z} from 'zod';
 import {getPrisma} from '@/server/db/prisma';
 import {assertPermission,AuthorizationError} from '@/server/auth/authorization';
 import {isTransactionConflict} from '@/server/db/transaction-conflict';
-import {projectStandingsForActorInTransaction,prepareStandingForPublicationInTransaction} from '@/features/standings/server/service';
+import {projectStandingsForActorInTransaction,prepareStandingForPublicationInTransaction,refreshPublishedStandingsInTransaction} from '@/features/standings/server/service';
 import type {StandingPublicationState} from '@/features/standings/types';
 import {assertPortalAuthority,portalGrants,portalGrantCoversLeague} from './portal-access';
 import {publicationSourceMatches} from './publication-versions';
@@ -16,7 +16,8 @@ export async function standingPublicationState(tx:Tx,actorId:string,scope:{leagu
   const grants=await portalGrants(tx,actorId);
   const rows=await tx.publications.findMany({where:{type:'STANDINGS',status:{in:['DRAFT','REVIEW','PUBLISHED']},league_id:scope.leagueId,season_id:scope.seasonId,standing_versions:{group_id:scope.groupId,matchday_id:scope.matchdayId,input_fingerprint:fingerprint}},orderBy:{created_at:'desc'},take:1,select:{status:true,created_by:true,users_publications_created_byTousers:{select:{person_id:true}}}});
   const actor=await tx.users.findUniqueOrThrow({where:{id:actorId},select:{person_id:true}});
-  const row=rows[0];
+  const active=await tx.publications.findFirst({where:{type:'STANDINGS',status:'PUBLISHED',league_id:scope.leagueId,season_id:scope.seasonId,standing_versions:{group_id:scope.groupId}},select:{status:true,created_by:true,users_publications_created_byTousers:{select:{person_id:true}}}});
+  const row=active??rows[0];
   const differentPublisherRequired=!!row && row.users_publications_created_byTousers.person_id===actor.person_id;
   const can=(action:'CREATE'|'APPROVE'|'PUBLISH')=>grants.some(g=>portalGrantCoversLeague(g,scope.leagueId,action));
   return {groupId:scope.groupId,matchdayId:scope.matchdayId,fingerprint,status:row?.status as StandingPublicationState['status'] ?? null,canPrepare:can('CREATE'),canApprovePublish:can('APPROVE')&&can('PUBLISH'),canPublish:can('PUBLISH'),differentPublisherRequired,preliminary};
@@ -82,5 +83,6 @@ export async function changeStandingPublicationInTransaction(tx:Tx,actorId:strin
   const previous=await tx.publications.findFirst({where:{type:'STANDINGS',published_at:{not:null},standing_versions:{group_id:parsed.groupId}},orderBy:{published_at:'desc'},select:{id:true}});
   await tx.publications.updateMany({where:{type:'STANDINGS',status:'PUBLISHED',standing_versions:{group_id:parsed.groupId}},data:{status:'WITHDRAWN'}});
   await tx.publications.update({where:{id:current.id},data:{status:'PUBLISHED',published_by:actorId,published_at:new Date(),previous_publication_id:previous?.id ?? null},select:{id:true}});
+  await refreshPublishedStandingsInTransaction(tx,actorId,parsed.groupId);
   return current.id;
 }

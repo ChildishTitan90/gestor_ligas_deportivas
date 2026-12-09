@@ -108,6 +108,26 @@ async function materializeStandings(tx: Tx, actorId: string, scope: Awaited<Retu
   return { ...version, reused: false, data };
 }
 
+/** Solo se invoca después de un resultado oficial autorizado, en su transacción.
+ * Un recálculo manual no publica y una retirada deja de autorizar la difusión. */
+export async function refreshPublishedStandingsInTransaction(tx: Tx, actorId: string, groupId: string) {
+  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${groupId},29))::text`;
+  const previous = await tx.publications.findFirst({where:{type:'STANDINGS',status:'PUBLISHED',standing_versions:{group_id:groupId}},orderBy:{published_at:'desc'},select:{id:true,league_id:true,season_id:true,standing_version_id:true,created_by:true,reviewed_by:true,published_by:true}});
+  if (!previous || !previous.reviewed_by || !previous.published_by) return;
+  const group = await tx.groups.findUniqueOrThrow({where:{id:groupId},select:{season_id:true,name:true,season_categories:{select:{categories:{select:{name:true}}}}}});
+  const day = await tx.matchdays.findFirst({where:{season_id:group.season_id},orderBy:{number:'desc'},select:{id:true,number:true}});
+  if (!day || previous.season_id !== group.season_id) return;
+  const version = await materializeStandings(tx,actorId,await context(tx,actorId,{groupId,matchdayId:day.id},true,true));
+  if (previous.standing_version_id === version.id) return;
+  const teams = await tx.season_teams.findMany({where:{group_id:groupId,season_id:group.season_id},select:{id:true,teams:{select:{name:true}}}});
+  const names = new Map(teams.map(team=>[team.id,team.teams.name]));
+  if(version.data.rows.some(row=>!names.has(row.teamId))) throw Error('STANDING_SOURCE_CHANGED');
+  const snapshot = {formatVersion:1,automatic:true,source:{standingVersionId:version.id},preliminary:version.data.rows.some(row=>row.rank===null),context:{groupId,category:group.season_categories.categories.name,group:group.name,matchday:day.number},standings:version.data.rows.map(row=>({position:row.rank,team:names.get(row.teamId)!,pj:row.played,pg:row.won,pe:row.drawn,pp:row.lost,gf:row.scoreFor,gc:row.scoreAgainst,dg:row.difference,points:row.points}))};
+  await tx.$queryRaw`SELECT set_config('app.user_id',${actorId},true),set_config('app.reason','Actualizar tabla publicada con resultados oficiales; conserva autorización inicial',true)`;
+  await tx.publications.update({where:{id:previous.id},data:{status:'WITHDRAWN'},select:{id:true}});
+  await tx.publications.create({data:{league_id:previous.league_id,season_id:previous.season_id,type:'STANDINGS',status:'PUBLISHED',standing_version_id:version.id,public_data:snapshot,source_ref:snapshot.source,previous_publication_id:previous.id,created_by:previous.created_by,reviewed_by:previous.reviewed_by,published_by:previous.published_by,published_at:new Date()},select:{id:true}});
+}
+
 /** Preparar la copia pública no concede UPDATE general de competencias.
  * Exige el permiso real de propuesta del portal y la lectura del corte. */
 export async function prepareStandingForPublicationInTransaction(tx: Tx, actorId:string, input:unknown) {
@@ -145,6 +165,7 @@ async function calculateConfirmedStandingsInTransaction(tx: Tx, actorId: string,
   const receipts = [await materializeStandings(tx, actorId, scope)];
   for (const day of later) receipts.push(await materializeStandings(tx, actorId,
     await context(tx, actorId, { groupId: scope.groupId, matchdayId: day.id }, true, true)));
+  await refreshPublishedStandingsInTransaction(tx, actorId, scope.groupId);
   return receipts;
 }
 
@@ -166,6 +187,7 @@ export async function recalculateAfterOfficialCorrectionInTransaction(tx: Tx, ac
     WHERE v.group_id=${groupId}::uuid AND d.number>${scope.number} ORDER BY d.number,d.id`;
   const receipts = [await materializeStandings(tx, actorId, scope)];
   for (const day of days) receipts.push(await materializeStandings(tx, actorId, await context(tx, actorId, {groupId,matchdayId:day.id}, true, true)));
+  await refreshPublishedStandingsInTransaction(tx, actorId, groupId);
   return receipts;
 }
 

@@ -18,7 +18,7 @@ export async function withdrawPublication(actorId: string, input: { publicationI
   if (!parsed.success) throw new PublicationWithdrawalError("INVALID_WITHDRAWAL");
   return getPrisma().$transaction(async tx => {
     const row = await tx.publications.findUnique({ where: { id: parsed.data.publicationId }, select: {
-      id: true, league_id: true, season_id: true, match_id: true, type: true, status: true,
+      id: true, league_id: true, season_id: true, match_id: true, type: true, status: true, standing_versions: {select:{group_id:true}},
     } });
     if (!row || !["SCHEDULE", "RESULTS", "STANDINGS"].includes(row.type)) throw new PublicationWithdrawalError("PUBLICATION_NOT_FOUND");
     await assertPortalAuthority(tx, actorId, "PUBLISH", {
@@ -27,8 +27,15 @@ export async function withdrawPublication(actorId: string, input: { publicationI
     });
     // El mismo candado que usan las sincronizaciones evita retirar y republicar a la vez.
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${row.match_id ?? row.id}))::text`;
+    if(row.type==='STANDINGS' && row.standing_versions) await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${row.standing_versions.group_id},29))::text`;
     const current = await tx.publications.findUniqueOrThrow({ where: { id: row.id }, select: { status: true } });
     if (current.status === "WITHDRAWN") return row.id;
+    if (current.status !== "PUBLISHED") throw new PublicationWithdrawalError("PUBLICATION_STATE_CHANGED");
+    if(row.type==='STANDINGS' && row.standing_versions){
+      await tx.$queryRaw`SELECT set_config('app.user_id', ${actorId}, true), set_config('app.reason', ${parsed.data.reason}, true)`;
+      await tx.publications.updateMany({where:{type:'STANDINGS',status:'PUBLISHED',standing_versions:{group_id:row.standing_versions.group_id}},data:{status:'WITHDRAWN',withdrawn_by:actorId,withdrawn_at:new Date(),withdrawal_reason:parsed.data.reason}});
+      return row.id;
+    }
     if (current.status !== "PUBLISHED") throw new PublicationWithdrawalError("PUBLICATION_STATE_CHANGED");
     await tx.$queryRaw`SELECT set_config('app.user_id', ${actorId}, true), set_config('app.reason', ${parsed.data.reason}, true)`;
     const changed = await tx.publications.updateMany({ where: { id: row.id, status: "PUBLISHED" }, data: {

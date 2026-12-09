@@ -46,6 +46,9 @@ test('tabla sin partidos publicados: conserva posiciones pendientes y exige vali
   }
   row.standing_versions.status='CALCULATED';
   assert.deepEqual(await readPublicFootballFrom(db,uuid(72)),{kind:'empty'});
+  Object.assign(row.public_data,{automatic:true});
+  assert.equal((await readPublicFootballFrom(db,uuid(72))).kind,'published','La autorización continua admite el cálculo derivado oficial');
+  Object.assign(row.public_data,{automatic:false});
   Object.assign(row.public_data,{preliminary:true});
   const preliminary=await readPublicFootballFrom(db,uuid(72));
   assert.equal(preliminary.kind,'published');

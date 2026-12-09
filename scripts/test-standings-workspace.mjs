@@ -253,7 +253,7 @@ try {
   await navigate(publicationPath);
   await wait(`Array.from(document.querySelectorAll('button')).some(b=>b.textContent.startsWith('Aprobar y publicar tabla'))`);
   await browser.evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent.startsWith('Aprobar y publicar tabla')).click()`);
-  await wait(`location.search.includes('publication=published') && document.body.textContent.includes('Esta versión de la tabla ya está publicada')`,'Aprobación y publicación por Presidencia');
+  await wait(`location.search.includes('publication=published') && document.body.textContent.includes('Tabla publicada con actualización automática')`,'Aprobación y publicación por Presidencia');
   await navigate('/futbol?liga='+fixture.filters.competitionId);
   await wait(`document.body.textContent.includes('Tabla de posiciones')`,'Sin partidos publicados, el portal abre directamente Posiciones');
   await wait(`Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='Posiciones')`);
