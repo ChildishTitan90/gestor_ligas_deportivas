@@ -175,14 +175,12 @@ export async function verifyRealMatchReportBrowser({base,match,postgres}){
 
     await click('Eventos');assert.match(await ev('document.body.innerText'),/Incidente grave sintético PDGLD-149/);
 
-    await click('Resumen');assert.equal(await ev("[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Finalizar y enviar cédula').disabled"),false);
+    // Con el reloj en curso, el resumen explica el requisito y no permite finalizar (el servidor también lo rechaza).
+    await click('Resumen');assert.equal(await ev("[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Finalizar y enviar cédula').disabled"),true);
+    await wait("document.body.innerText.includes('Termina el segundo tiempo en el reloj del partido antes de finalizar la cédula')");
 
     assert.match(await ev("document.querySelector('section[aria-label=\"Resumen previo a confirmar\"]').textContent"),/Dora Navegador Sintético · Capitán en cancha/);
     assert.match(await ev("document.querySelector('section[aria-label=\"Resumen previo a confirmar\"]').textContent"),/Alonso Navegador Sintético · Capitán inicial/);
-    await click('Finalizar y enviar cédula');await wait("document.querySelector('dialog[open] input[type=checkbox]')");
-    await ev("document.querySelector('dialog[open] input[type=checkbox]').click()");
-    await click('Sí, finalizar cédula');
-    await wait("document.body.innerText.includes('Termina el segundo tiempo antes de solicitar el cierre')");
     assert.equal((await (await client.request(`/api/match-reports/${match}`)).json()).report.status,'DRAFT');
     await shot('resumen-guardado-reloj-en-curso');
 

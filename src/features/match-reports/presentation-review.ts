@@ -35,6 +35,8 @@ export function reviewReportStages(data: ReportDemoData, report: MatchReportPres
       if (!selected.some(row => row.playerId === playerId) || !data.players.some(player => player.id === playerId && player.teamId === event.teamId)) issues.events.push(`${type.label}: el jugador debe pertenecer a la alineación del equipo.`);
     }
   }
+  // Mismo requisito que el servidor: con reloj iniciado, el cierre exige terminar el tiempo reglamentario.
+  if (report.clock && !["ENDED", "EXTRA_ENDED"].includes(report.clock.phase)) issues.closing.push("Termina el segundo tiempo en el reloj del partido antes de finalizar la cédula.");
   return issues;
 }
 

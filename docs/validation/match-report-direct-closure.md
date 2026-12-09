@@ -77,3 +77,15 @@
   «Cédula finalizada. El servidor registró el resultado oficial …».
 - Validación: `test:match-report-ui` (27) y `test:pdgld149` (integración real con Chrome, confirmación en línea).
   No hay prueba automatizada que firme de nuevo después de editar en modo en línea.
+
+## Constancia al finalizar y requisito del reloj (9 dic 2026)
+- En línea, al recibir el acuse del cierre, la captura se sustituye por la constancia «Cédula finalizada». Muestra el
+  marcador oficial y dos acciones: «Volver a mis partidos» y «Consultar cédula» (vista sin edición).
+- El resumen aplica la misma regla que el servidor (`CLOCK_STILL_RUNNING`): con el reloj iniciado y sin terminar, indica
+  «Termina el segundo tiempo…» y no permite finalizar. Antes mostraba «Captura completa» y el rechazo solo aparecía arriba.
+- El resultado de Finalizar se repite junto a los botones del pie.
+- Sin cierre acreditado, el partido sigue «En curso» en Mis partidos y «En vivo» en el portal: no hay resultado oficial
+  y la tabla no cambia. Al acreditarse se recalcula la tabla del grupo (cada cédula, sin esperar al fin de la jornada).
+  El portal se refresca cada 15 s.
+- Validación: `test:match-report-ui` (27), `test:match-report-client` (11) y `test:pdgld149`. Esta última incluye el
+  cierre en línea hasta la constancia y el bloqueo con reloj en curso en Chrome real.

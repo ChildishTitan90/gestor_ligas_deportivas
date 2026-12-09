@@ -651,7 +651,9 @@ export async function runReportAcceptance(f: Fixture) {
         await waitNormal("Boolean([...document.querySelectorAll('button')].find(b=>b.getClientRects().length&&!b.disabled&&b.textContent.trim()==='Finalizar y enviar cédula'))");
         await clickUntil('Finalizar y enviar cédula',"Boolean(document.querySelector('dialog[open] input[type=checkbox]'))");
         await normalBrowser.evaluate("document.querySelector('dialog[open] input[type=checkbox]').click()");
-        await clickUntil('Sí, finalizar cédula',"document.body.textContent.includes('Consulta sin edición')");
+        await clickUntil('Sí, finalizar cédula',"Boolean(document.querySelector('[data-report-finished]')) && document.body.textContent.includes('Cédula finalizada')");
+        // La constancia sustituye la captura; Consultar cédula abre la vista sin edición.
+        await clickUntil('Consultar cédula',"document.body.textContent.includes('Consulta sin edición')");
       } finally {await normalBrowser.close();}
       const normalResult=await db.query("SELECT home_score,away_score,source FROM sports_management.match_results WHERE match_id=$1",[match]);
       assert.deepEqual(normalResult.rows,[{home_score:1,away_score:0,source:'MATCH_REPORT'}]);
