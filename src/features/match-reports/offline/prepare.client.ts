@@ -1,13 +1,17 @@
 import type { ReportDemoData } from "../types";
+import { ReportClientError } from "../report-client";
 import { OFFLINE_TTL, type LocalReport, renewLocalReportAccess, writeLocalReport, updateLocalReport } from "./store.client";
 import { prepareReportResources } from "./resources.client";
 
 export async function downloadOwnReport(actorId: string, matchId: string): Promise<ReportDemoData> {
   const response = await fetch("/api/v1/match-reports/prepare", {
     method: "POST", cache: "no-store", headers: { "Content-Type": "application/json", "X-Expected-Actor-Id": actorId },
-    body: JSON.stringify({ matchId }), signal: AbortSignal.timeout(30000),
+    body: JSON.stringify({ matchId }), signal: AbortSignal.timeout(90000),
   });
-  if (!response.ok) throw Error(response.status === 401 ? "SESSION_EXPIRED" : "PREPARATION_DENIED");
+  if (!response.ok) {
+    const failure = await response.json().catch(()=>null);
+    throw new ReportClientError(response.status === 401 ? "SESSION_EXPIRED" : failure?.code ?? "PREPARATION_DENIED",response.status);
+  }
   const value = await response.json();
   if (value.actorId !== actorId || value.data?.match.id !== matchId) throw Error("PREPARATION_DENIED");
   const data = value.data as ReportDemoData;

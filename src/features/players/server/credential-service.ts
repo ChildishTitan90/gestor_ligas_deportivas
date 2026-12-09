@@ -2,7 +2,7 @@ import "server-only";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { getPrisma } from "@/server/db/prisma";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { AuthorizationError } from "@/server/auth/authorization";
 import { assertPlayerRegistrationRead, lockPlayerTeamContext } from "./access";
 import { lockEligibilityIdentity, assessPlayerEligibility } from "./eligibility-assessment";
@@ -70,15 +70,35 @@ export async function readPlayerCredentialForActor(actorId: string, id: string):
 }
 /** Consumidor ya autorizó el registro o el partido y la pertenencia a su plantilla. */
 export async function readCredentialInContext(tx: Prisma.TransactionClient, id: string):Promise<Omit<CredentialRead,"canReconcile">> {
-  const [row] = await tx.$queryRaw<Row[]>`SELECT id,registration_id,version,source_hash,snapshot,valid_until FROM sports_management.player_credentials WHERE registration_id=${id}::uuid ORDER BY version DESC LIMIT 1`;
-  const reg = await tx.player_registrations.findUniqueOrThrow({ where: { id }, select: { status: true, withdrawn_at:true, jersey_number:true, people: { select: { identity_version: true } } } });
-  if (!row) return { credential: null, state: "NOT_ISSUED" as const, sportsStatus: reg.status };
-  const photo = (await currentPlayerPhotos(tx, [id])).get(id);
-  const season = await tx.seasons.findUniqueOrThrow({where:{id:row.snapshot.seasonId},select:{status:true}});
-  const currentParticipations=await tx.player_category_participations.findMany({where:{origin_registration_id:id,status:"AUTHORIZED"},select:{id:true},orderBy:{id:"asc"}});
-  const participationChanged=JSON.stringify(currentParticipations.map(p=>p.id))!==JSON.stringify(row.snapshot.participations.map(p=>p.participationId));
-  const state = reg.withdrawn_at || reg.status==="WITHDRAWN" ? "REVOKED" : season.status==="CLOSED" ? "EXPIRED" : row.valid_until.toISOString().slice(0,10) < credentialToday() ? "EXPIRED" : participationChanged || reg.jersey_number !== row.snapshot.jerseyNumber || reg.people.identity_version !== row.snapshot.identityVersion || photo?.documentId !== row.snapshot.photo?.documentId ? "REVIEW_REQUIRED" : "CURRENT";
-  return { credential: row.snapshot, state, sportsStatus: reg.status };
+  return (await readCredentialsInContext(tx, [id])).get(id)!;
+}
+
+/** El consumidor ya autorizó cada inscripción. Un plantel se consulta por lote,
+ * sin omitir las comprobaciones de identidad, foto, dorsal, vigencia o bajas. */
+export async function readCredentialsInContext(tx: Prisma.TransactionClient, registrationIds: readonly string[]): Promise<Map<string, Omit<CredentialRead,"canReconcile">>> {
+  const ids = [...new Set(registrationIds)];
+  const result = new Map<string, Omit<CredentialRead,"canReconcile">>();
+  if (!ids.length) return result;
+  const rows = await tx.$queryRaw<Row[]>`SELECT DISTINCT ON (registration_id) id,registration_id,version,source_hash,snapshot,valid_until
+    FROM sports_management.player_credentials WHERE registration_id IN (${Prisma.join(ids.map(id => Prisma.sql`${id}::uuid`))})
+    ORDER BY registration_id,version DESC`;
+  const registrations = await tx.player_registrations.findMany({ where: { id: { in: ids } }, select: { id:true,status:true,withdrawn_at:true,jersey_number:true,people:{select:{identity_version:true}} } });
+  if (registrations.length !== ids.length) throw new AuthorizationError();
+  const photos = await currentPlayerPhotos(tx, ids);
+  const seasons = await tx.seasons.findMany({where:{id:{in:[...new Set(rows.map(row=>row.snapshot.seasonId))]}},select:{id:true,status:true}});
+  const participations = await tx.player_category_participations.findMany({where:{origin_registration_id:{in:ids},status:"AUTHORIZED"},select:{id:true,origin_registration_id:true},orderBy:{id:"asc"}});
+  const today = credentialToday();
+  const byRegistration = new Map(rows.map(row => [row.registration_id,row]));
+  for (const reg of registrations) {
+    const row = byRegistration.get(reg.id);
+    if (!row) { result.set(reg.id,{credential:null,state:"NOT_ISSUED",sportsStatus:reg.status}); continue; }
+    const season = seasons.find(season=>season.id===row.snapshot.seasonId);
+    if (!season) throw new AuthorizationError();
+    const participationChanged = JSON.stringify(participations.filter(p=>p.origin_registration_id===reg.id).map(p=>p.id)) !== JSON.stringify(row.snapshot.participations.map(p=>p.participationId));
+    const state = reg.withdrawn_at || reg.status==="WITHDRAWN" ? "REVOKED" : season.status==="CLOSED" || row.valid_until.toISOString().slice(0,10)<today ? "EXPIRED" : participationChanged || reg.jersey_number!==row.snapshot.jerseyNumber || reg.people.identity_version!==row.snapshot.identityVersion || photos.get(reg.id)?.documentId!==row.snapshot.photo?.documentId ? "REVIEW_REQUIRED" : "CURRENT";
+    result.set(reg.id,{credential:row.snapshot,state,sportsStatus:reg.status});
+  }
+  return result;
 }
 export async function readPlayerCredentialImage(actorId: string, id: string, expectedDocumentId?: string) {
   return getPrisma().$transaction(async tx => { await authorizeCredential(tx, actorId, id);

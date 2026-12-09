@@ -7,8 +7,10 @@ import { getStandingWorkspace, StandingFilterError } from '@/features/standings/
 import { StandingsFilters } from '@/features/standings/components/standings-filters';
 import { StandingsTable } from '@/features/standings/components/standings-table';
 import { PlayoffBracketReview } from '@/features/competitions/components/playoff-bracket-review';
+import {StandingPublicationControls} from '@/features/standings/components/standing-publication-controls';
 
 export const metadata = { title: 'Clasificación' };
+export const maxDuration = 120;
 const title = 'Clasificación';
 const description = 'Consulta las posiciones y los resultados oficiales acumulados hasta una jornada.';
 const back = { href: '/access', label: 'Volver al panel' };
@@ -47,6 +49,8 @@ export default async function StandingsPage({ searchParams }: { searchParams: Pr
       {data.state === 'select' && <p role="status">Selecciona la competencia, temporada, categoría y grupo para consultar la clasificación.</p>}
       {data.state === 'no-matchdays' && <p role="status">Esta temporada todavía no tiene jornadas.</p>}
       {data.state === 'rules-pending' && <p role="status">El reglamento vinculado aún no está aprobado o tiene parámetros pendientes. La clasificación no está disponible.</p>}
+      {params.publication && <p role="status" className="rounded-xl border border-border bg-surface p-4 text-sm">{params.publication==='published'?'La tabla fue aprobada y publicada en el portal.':params.publication==='prepared'?'Tabla preparada. El siguiente paso corresponde a Presidencia.':params.publication==='STANDING_SOURCE_CHANGED'?'Los resultados cambiaron. Revisa el corte actualizado y prepara una versión nueva.':params.publication==='STANDING_DIFFERENT_PUBLISHER_REQUIRED'?'La persona que publica debe ser distinta de quien preparó la tabla.':'No se pudo publicar la clasificación. Revisa tus permisos, la preparación y la aprobación del corte.'}</p>}
+      {table?.publication && <StandingPublicationControls state={table.publication} filters={filters}/>}
       {table && <StandingsTable table={table} context={context} fixedCutHref={fixedCutHref} />}
       {filters.seasonId && filters.categoryId && <PlayoffBracketReview key={`${filters.seasonId}:${filters.categoryId}`} seasonId={filters.seasonId} categoryId={filters.categoryId} />}
     </>}

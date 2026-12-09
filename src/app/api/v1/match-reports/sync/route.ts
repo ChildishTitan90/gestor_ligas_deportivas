@@ -5,6 +5,7 @@ import { AuthorizationError } from "@/server/auth/authorization";
 import { ReportError } from "@/features/match-reports/contract";
 import { z } from "zod";
 export const runtime = "nodejs";
+export const maxDuration = 120;
 export async function POST(request: Request) {
   try {
     const actor = await requireOperationalUser();

@@ -106,7 +106,7 @@ test("PDGLD-148: recorrido de cédula sintética en Chrome", { timeout: 180000 }
     await wait("!document.querySelector('dialog[open]')");
     await click("Resumen"); assert.match(await visibleText(), /#27/);
     assert.equal(await ev(activeStage), "Resumen");
-    assert.deepEqual(await ev(completedStages), ["Alineaciones"]);
+    assert.deepEqual(await ev(completedStages), ["Alineaciones", "Participación", "Eventos"]);
     assert.match(await visibleText(), /falta capturar y confirmar la firma/);
     assert.equal(await ev("[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Confirmar · Simulación').disabled"), true);
   });

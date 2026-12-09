@@ -1,28 +1,43 @@
 import "server-only";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { AuthorizationError } from "@/server/auth/authorization";
 import { getPrisma } from "@/server/db/prisma";
 import { isRegistrationInAuthorizedMatchRoster } from "@/features/matches/server/eligibility";
-import { readCredentialInContext } from "@/features/players/server/credential-service";
+import { readCredentialInContext, readCredentialsInContext } from "@/features/players/server/credential-service";
+import type { ReportPlayer } from "../types";
 import { reportReadAccess } from "./access";
 import { ReportError } from "../contract";
 
 export async function matchCredential(tx: Prisma.TransactionClient, registrationId: string, matchId: string, offline = false, sealedDocumentId?:string) {
-  const detail = await readCredentialInContext(tx, registrationId);
-  if (!detail.credential) return null;
-  if(sealedDocumentId){
-    const [sealed]=await tx.$queryRaw<{id:string;version:number;reference_number:string;image_data:Uint8Array}[]>`SELECT id,version,reference_number,image_data FROM sports_management.player_credentials WHERE id=${sealedDocumentId}::uuid AND registration_id=${registrationId}::uuid`;
-    if(!sealed)return null;
-    return {documentId:sealed.id,version:sealed.version,referenceNumber:sealed.reference_number,state:"HISTORICAL",checkedAt:new Date().toISOString(),imageUrl:offline?`data:image/png;base64,${Buffer.from(sealed.image_data).toString("base64")}`:`/api/match-reports/${matchId}/players/${registrationId}/credential?documentId=${sealed.id}`};
+  return (await matchCredentials(tx,[{registrationId,sealedDocumentId}],matchId,offline)).get(registrationId) ?? null;
+}
+
+/** Solo recibe el plantel que el servicio de cédulas ya autorizó. Las imágenes
+ * históricas deben coincidir con la inscripción y el sello de esa alineación. */
+export async function matchCredentials(tx: Prisma.TransactionClient, players: readonly {registrationId:string;sealedDocumentId?:string}[], matchId:string, offline=false) {
+  const result = new Map<string, ReportPlayer["credential"]>();
+  if (!players.length) return result;
+  const details = await readCredentialsInContext(tx,players.map(p=>p.registrationId));
+  const documentIds = [...new Set(players.flatMap(p=>{
+    const detail=details.get(p.registrationId);
+    return detail?.credential && (p.sealedDocumentId || offline && detail.state==="CURRENT") ? [p.sealedDocumentId ?? detail.credential.documentId] : [];
+  }))];
+  const documents = documentIds.length ? await tx.$queryRaw<{id:string;registration_id:string;version:number;reference_number:string;image_data:Uint8Array|null}[]>`
+    SELECT id,registration_id,version,reference_number,${offline ? Prisma.sql`image_data` : Prisma.sql`NULL::bytea AS image_data`}
+    FROM sports_management.player_credentials WHERE id IN (${Prisma.join(documentIds.map(id=>Prisma.sql`${id}::uuid`))})` : [];
+  const checkedAt=new Date().toISOString();
+  for (const player of players) {
+    const detail=details.get(player.registrationId);
+    if (!detail?.credential) { result.set(player.registrationId,null); continue; }
+    const document=documents.find(d=>d.id===(player.sealedDocumentId ?? detail.credential!.documentId)&&d.registration_id===player.registrationId);
+    if (player.sealedDocumentId && !document) { result.set(player.registrationId,null); continue; }
+    const id=player.sealedDocumentId ?? detail.credential.documentId;
+    const state=player.sealedDocumentId ? "HISTORICAL" : detail.state;
+    const visible=state==="CURRENT"||state==="HISTORICAL";
+    result.set(player.registrationId,{documentId:id,version:document?.version ?? detail.credential.version,referenceNumber:document?.reference_number ?? detail.credential.referenceNumber,state,checkedAt,
+      imageUrl:!visible ? null : offline ? document?.image_data ? `data:image/png;base64,${Buffer.from(document.image_data).toString("base64")}` : null : `/api/match-reports/${matchId}/players/${player.registrationId}/credential?documentId=${id}`});
   }
-  let imageUrl: string | null = null;
-  if (detail.state === "CURRENT") {
-    if (offline) {
-      const [row] = await tx.$queryRaw<{ image_data: Uint8Array }[]>`SELECT image_data FROM sports_management.player_credentials WHERE id=${detail.credential.documentId}::uuid`;
-      imageUrl = `data:image/png;base64,${Buffer.from(row.image_data).toString("base64")}`;
-    } else imageUrl = `/api/match-reports/${matchId}/players/${registrationId}/credential?documentId=${detail.credential.documentId}`;
-  }
-  return { documentId: detail.credential.documentId, version: detail.credential.version, referenceNumber: detail.credential.referenceNumber, state: detail.state, imageUrl, checkedAt: new Date().toISOString() };
+  return result;
 }
 export async function readMatchCredentialImage(actorId: string, matchId: string, registrationId: string, documentId:string) {
   return getPrisma().$transaction(async tx => {
@@ -45,8 +60,9 @@ export async function assertLineupCredentials(tx: Prisma.TransactionClient, rows
   for (const id of [...new Set(rows.filter(row=>row.selected).map(row=>row.playerId))].sort()) {
     await tx.$queryRaw`SELECT pr.id FROM sports_management.player_registrations pr JOIN sports_management.people p ON p.id=pr.person_id WHERE pr.id=${id}::uuid FOR UPDATE OF pr,p`;
   }
+  const details = await readCredentialsInContext(tx, rows.filter(row=>row.selected).map(row=>row.playerId));
   for (const row of rows.filter(row => row.selected)) {
-    const detail = await readCredentialInContext(tx, row.playerId);
-    if (detail.state !== "CURRENT" || !detail.credential || row.identityCredentialId !== detail.credential.documentId) throw new ReportError("PLAYER_CREDENTIAL_CONFIRMATION_REQUIRED");
+    const detail = details.get(row.playerId);
+    if (detail?.state !== "CURRENT" || !detail.credential || row.identityCredentialId !== detail.credential.documentId) throw new ReportError("PLAYER_CREDENTIAL_CONFIRMATION_REQUIRED");
   }
 }

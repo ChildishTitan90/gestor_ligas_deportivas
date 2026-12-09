@@ -41,7 +41,7 @@ export function createReportClient(actorId: string, data: ReportDemoData, durabl
 }) {
   const attempts = new Map<string, ReportAttempt>();
   async function json(path: string, body?: unknown, liveClock = false) {
-    const response = await fetch(path, { method: body ? "POST" : "GET", cache: "no-store", signal: AbortSignal.timeout(20000), headers: { "Content-Type": "application/json", "X-Expected-Actor-Id": actorId, ...(liveClock ? { "X-Report-Live-Clock": "1" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    const response = await fetch(path, { method: body ? "POST" : "GET", cache: "no-store", signal: AbortSignal.timeout(90000), headers: { "Content-Type": "application/json", "X-Expected-Actor-Id": actorId, ...(liveClock ? { "X-Report-Live-Clock": "1" } : {}) }, body: body ? JSON.stringify(body) : undefined });
     const result = await response.json();
     if (!response.ok) throw new ReportClientError(result.code ?? "OPERATION_UNAVAILABLE", response.status);
     return result;

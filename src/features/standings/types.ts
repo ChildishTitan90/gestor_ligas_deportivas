@@ -8,6 +8,7 @@ export type StandingCatalog = {
   groups: { id: string; categoryId: string; name: string }[];
 };
 export type StandingTable = {
+  publication?: StandingPublicationState;
   groupName: string;
   matchday: number;
   ruleVersion: number;
@@ -18,6 +19,13 @@ export type StandingTable = {
   officialResults: number;
   sources: { label: string; count: number }[];
   rows: (Omit<StandingRow, 'unresolved'> & { teamName: string })[];
+};
+export type StandingPublicationState = {
+  groupId:string; matchdayId:string; fingerprint:string;
+  status:'DRAFT'|'REVIEW'|'PUBLISHED'|null;
+  canPrepare:boolean; canApprovePublish:boolean; canPublish:boolean;
+  differentPublisherRequired:boolean;
+  preliminary:boolean;
 };
 export type StandingWorkspace = {
   catalog: StandingCatalog;

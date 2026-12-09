@@ -1,10 +1,11 @@
 import type { PublicMatch, PublicStanding } from "./components/football-portal";
 
-type ProjectedRow = Pick<PublicStanding, "team" | "position" | "points" | "gf" | "gc"> & { dg: number };
+type ProjectedRow = Pick<PublicStanding, "team" | "points" | "gf" | "gc"> & { position:number; dg: number };
 
 /** La tabla oficial permanece intacta; solo se indica un movimiento provisional cuando los datos numéricos lo determinan. */
 export function projectedPositionChanges(standings: PublicStanding[], matches: PublicMatch[]): Map<string, number> {
-  const rows: ProjectedRow[] = standings.map(row => ({ team: row.team, position: row.position, points: row.points, gf: row.gf, gc: row.gc, dg: row.dg }));
+  if(standings.some(row=>row.position===null))return new Map();
+  const rows: ProjectedRow[] = standings.map(row => ({ team: row.team, position: row.position!, points: row.points, gf: row.gf, gc: row.gc, dg: row.dg }));
   const byTeam = new Map(rows.map(row => [row.team, row]));
   const active = matches.filter(match => match.status.startsWith("En vivo") && match.homeScore != null && match.awayScore != null);
   if (!active.length) return new Map();
