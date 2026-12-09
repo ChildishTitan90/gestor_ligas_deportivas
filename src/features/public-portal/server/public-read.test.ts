@@ -42,12 +42,37 @@ test('tabla sin partidos publicados: conserva posiciones pendientes y exige vali
   if(data.kind==='published'){
     assert.equal(data.data.matches.length,0);
     assert.equal(data.data.standings[0].position,null);
-    assert.equal(data.data.standingsLabel,'Libre · General · Jornada 1');
+    assert.equal(data.data.standingsLabel,'Libre · General · Hasta la jornada 1');
   }
   row.standing_versions.status='CALCULATED';
   assert.deepEqual(await readPublicFootballFrom(db,uuid(72)),{kind:'empty'});
+  Object.assign(row.public_data,{automatic:true});
+  assert.equal((await readPublicFootballFrom(db,uuid(72))).kind,'published','La autorización continua admite el cálculo derivado oficial');
+  Object.assign(row.public_data,{automatic:false});
   Object.assign(row.public_data,{preliminary:true});
   const preliminary=await readPublicFootballFrom(db,uuid(72));
   assert.equal(preliminary.kind,'published');
   if(preliminary.kind==='published')assert.equal(preliminary.data.standingsPreliminary,true);
+});
+
+test('tabla inicial del cierre de inscripciones: sin versión, en cero y separada por grupo',async()=>{
+  const league=uuid(80),season=uuid(81),groupA=uuid(82),groupB=uuid(83);
+  const roster='a'.repeat(64);
+  const initial=(id:number,groupId:string,group:string,team:string)=>{
+    const source={seasonId:season,groupId,registrationClosedAt:'2026-12-01T00:00:00.000Z',roster};
+    return {id:uuid(id),type:'STANDINGS',league_id:league,season_id:season,match_id:null,standing_version_id:null,standing_versions:null,source_ref:source,published_at:new Date('2026-12-01T00:00:00Z'),leagues:{name:'Liga sintética'},seasons:{name:'Temporada',sports:{code:'SOCCER'}},
+      public_data:{formatVersion:1,automatic:true,preliminary:false,source,context:{groupId,category:'Libre',group,matchday:null},standings:[{position:null,team,pj:0,pg:0,pe:0,pp:0,gf:0,gc:0,dg:0,points:0}]}};
+  };
+  const rows=[initial(84,groupB,'Grupo B','Equipo B'),initial(85,groupA,'Grupo A','Equipo A')];
+  const db={publications:{findMany:async()=>rows,findFirst:async()=>null}} as unknown as Parameters<typeof readPublicFootballFrom>[0];
+  const data=await readPublicFootballFrom(db,league);
+  assert.equal(data.kind,'published');
+  if(data.kind!=='published')return;
+  assert.deepEqual(data.data.standingTables?.map(table=>[table.group,table.registration,table.label,table.rows.map(row=>row.team)]),[
+    ['Grupo A',true,'Libre · Grupo A',['Equipo A']],['Grupo B',true,'Libre · Grupo B',['Equipo B']]]);
+  (rows[0].public_data.standings[0] as {pj:number}).pj=1;
+  const played=await readPublicFootballFrom(db,league);
+  assert.ok(played.kind==='published'&&played.data.standingTables?.length===1,'Una tabla inicial con partidos no es válida');
+  rows[1].public_data.automatic=false as unknown as true;
+  assert.deepEqual(await readPublicFootballFrom(db,league),{kind:'empty'},'La tabla inicial debe ser automática');
 });

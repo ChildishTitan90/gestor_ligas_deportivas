@@ -33,8 +33,8 @@ export function projectSealedLineups(data: ReportDemoData): Pick<PublicMatch, "l
 export function projectPublishedScheduleReport(previous: PublicMatch, data: ReportDemoData): PublicMatch {
   const lineups = projectSealedLineups(data);
   if (data.match.status.code === "IN_PROGRESS") return { ...previous, ...lineups, ...projectLiveReport(data), status: "En vivo · datos provisionales" };
-  const { homeScore: _homeScore, awayScore: _awayScore, events: _events, ...schedule } = previous;
-  return { ...schedule, ...lineups, status: "Programado" };
+  return { id: previous.id, category: previous.category, round: previous.round, home: previous.home, away: previous.away,
+    date: previous.date, venue: previous.venue, ...lineups, status: "Programado" };
 }
 
 function projectLineups(data: ReportDemoData): Pick<PublicMatch, "lineups" | "pitches"> {

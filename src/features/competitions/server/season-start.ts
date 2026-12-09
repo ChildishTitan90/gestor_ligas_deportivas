@@ -6,6 +6,7 @@ import { requireOperationalUser } from "@/server/auth/session";
 import { assertPermission, lockAuthorization } from "@/server/auth/authorization";
 import { configurationDeleteSchema } from "../schemas";
 import { CompetitionError } from "./configuration";
+import { publishSeasonStandingsInTransaction } from "@/features/standings/server/service";
 
 export async function advanceSeason(seasonId: string, action: "close-registrations" | "start", input: unknown) {
   const actor = await requireOperationalUser();
@@ -45,6 +46,18 @@ export async function advanceSeason(seasonId: string, action: "close-registratio
     const updated = action === "close-registrations"
       ? await tx.$queryRaw<{ id: string; version: number }[]>`UPDATE sports_management.seasons SET team_registration_closed_at=now(),version=version+1 WHERE id=${seasonId}::uuid RETURNING id,version`
       : await tx.$queryRaw<{ id: string; version: number }[]>`UPDATE sports_management.seasons SET status='ACTIVE',competition_starts_at=now(),version=version+1 WHERE id=${seasonId}::uuid RETURNING id,version`;
+    // PDGLD-81: el cierre y la tabla pública inicial se confirman juntos. Si la
+    // publicación falla, el cierre se revierte; un cierre repetido ya fue rechazado arriba.
+    if (action === "close-registrations") await publishInitialStandings(tx, actor.id, seasonId);
     return updated[0];
-  });
+  }, { timeout: 30_000 });
+}
+
+async function publishInitialStandings(tx: Parameters<typeof publishSeasonStandingsInTransaction>[0], actorId: string, seasonId: string) {
+  try { await publishSeasonStandingsInTransaction(tx, actorId, seasonId); }
+  catch (error) {
+    // Solo ocurre si ya hay resultados oficiales con un reglamento sin aprobar.
+    if (error instanceof Error && error.message === "RULES_NOT_APPROVED") throw new CompetitionError("STANDINGS_RULES_INCOMPLETE", 409);
+    throw error;
+  }
 }

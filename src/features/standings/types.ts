@@ -8,7 +8,6 @@ export type StandingCatalog = {
   groups: { id: string; categoryId: string; name: string }[];
 };
 export type StandingTable = {
-  publication?: StandingPublicationState;
   groupName: string;
   matchday: number;
   ruleVersion: number;
@@ -20,17 +19,16 @@ export type StandingTable = {
   sources: { label: string; count: number }[];
   rows: (Omit<StandingRow, 'unresolved'> & { teamName: string })[];
 };
-export type StandingPublicationState = {
-  groupId:string; matchdayId:string; fingerprint:string;
-  status:'DRAFT'|'REVIEW'|'PUBLISHED'|null;
-  canPrepare:boolean; canApprovePublish:boolean; canPublish:boolean;
-  differentPublisherRequired:boolean;
-  preliminary:boolean;
+/** Estado de la tabla vigente en el portal para el grupo seleccionado. */
+export type PublicStandingStatus = {
+  state: 'REGISTRATION_OPEN' | 'PUBLISHED' | 'WITHDRAWN' | 'PENDING' | 'NO_TEAMS';
+  leagueId: string; registrationClosed: boolean; publishedAt: string | null; matchday: number | null;
 };
 export type StandingWorkspace = {
   catalog: StandingCatalog;
   filters: StandingFilters;
   matchdays: { id: string; number: number }[];
   table: StandingTable | null;
+  publicTable?: PublicStandingStatus | null;
   state: 'select' | 'no-matchdays' | 'rules-pending' | 'ready';
 };

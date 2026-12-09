@@ -7,7 +7,7 @@ import { standingFiltersSchema } from '../schemas';
 import type { StandingCatalog, StandingWorkspace } from '../types';
 import { eligibleResult } from '../calculation';
 import { projectStandingsForActorInTransaction } from './service';
-import { standingPublicationState } from '@/features/public-portal/server/standing-publications';
+import { publicStandingStatus } from './public-table';
 
 export class StandingFilterError extends Error {
   constructor() { super('INVALID_STANDING_FILTERS'); }
@@ -59,15 +59,17 @@ export async function getStandingWorkspaceForActor(actorId: string, input: unkno
     if (filters.matchdayId && !matchdays.some(d => d.id === filters.matchdayId)) throw new AuthorizationError();
     const base = { catalog, filters, matchdays, table: null };
     if (!group || !filters.seasonId || !filters.categoryId) return { ...base, state: 'select' };
+    // El estado público no depende de jornadas ni reglamento: se informa también antes de iniciar.
+    const scoped = { ...base, publicTable: await publicStandingStatus(tx, { seasonId: filters.seasonId, groupId: group.id }) };
     const matchdayId = filters.matchdayId ?? matchdays[0]?.id;
-    if (!matchdayId) return { ...base, state: 'no-matchdays' };
+    if (!matchdayId) return { ...scoped, state: 'no-matchdays' };
     const matchday = matchdays.find(d => d.id === matchdayId)!;
     const category = await tx.season_categories.findUniqueOrThrow({ where: { id: filters.categoryId },
       select: { competition_rule_id: true, competition_rules: { select: { version_number: true } } } });
     let projection;
     try { projection = await projectStandingsForActorInTransaction(tx, actorId, { groupId: group.id, matchdayId }); }
     catch (error) {
-      if (error instanceof Error && error.message === 'RULES_NOT_APPROVED') return { ...base, state: 'rules-pending' };
+      if (error instanceof Error && error.message === 'RULES_NOT_APPROVED') return { ...scoped, state: 'rules-pending' };
       throw error;
     }
     const latest = await tx.standing_versions.findFirst({ where: { group_id: group.id, matchday_id: matchdayId, competition_rule_id: category.competition_rule_id },
@@ -77,8 +79,7 @@ export async function getStandingWorkspaceForActor(actorId: string, input: unkno
       select: { id: true, teams: { select: { name: true } } } });
     const names = new Map(teams.map(t => [t.id, t.teams.name]));
     const official = projection.data.results.filter(eligibleResult);
-    return { ...base, state: 'ready', table: {
-      publication: await standingPublicationState(tx,actorId,{leagueId:filters.competitionId!,seasonId:filters.seasonId!,groupId:group.id,matchdayId},projection.fingerprint,projection.rows.some(row=>row.rank===null)),
+    return { ...scoped, state: 'ready', table: {
       groupName: group.name, matchday: matchday.number, ruleVersion: category.competition_rules.version_number,
       version: saved ? latest!.version_number : null, latestStoredVersion: latest?.version_number ?? null,
       status: saved ? (latest!.status === 'VALIDATED' ? 'VALIDATED' : 'CALCULATED') : 'PREVIEW',
