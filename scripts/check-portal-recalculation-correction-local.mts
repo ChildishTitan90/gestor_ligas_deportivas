@@ -4,9 +4,9 @@ import nextEnv from "@next/env";
 import { Prisma } from "@prisma/client";
 import { readDevelopmentSeedDatabaseUrl } from "../prisma/seed-env";
 import { getPrisma } from "../src/server/db/prisma";
-import { calculateStandingsInTransaction } from "../src/features/standings/server/service";
+import { calculateStandingsInTransaction, refreshPublishedStandingsInTransaction } from "../src/features/standings/server/service";
 import { correctOfficialScoreInTransaction } from "../src/features/match-reports/server/official-score-correction";
-import { readPublicFootball } from "../src/features/public-portal/server/public-read";
+import { readPublicFootball, readPublicFootballFrom } from "../src/features/public-portal/server/public-read";
 
 nextEnv.loadEnvConfig(process.cwd(), true, { info() {}, error() {} });
 readDevelopmentSeedDatabaseUrl();
@@ -66,10 +66,22 @@ try {
       assert.equal(replayed.replayed, true);
       assert.equal(await tx.publications.count({ where: { match_id: matchId, type: "RESULTS" } }), originalPublicationCount + 1);
       assert.equal(await tx.match_report_corrections.count({ where: { match_reports: { match_id: matchId } } }), originalCorrectionCount + 1);
-      const tableAfterCorrection = await tx.publications.findUniqueOrThrow({ where: { id: publishedTable.id }, select: { public_data: true } });
-      assert.deepEqual(tableAfterCorrection.public_data, publishedTable.public_data);
+      const tableAfterCorrection = await tx.publications.findFirstOrThrow({ where: { type:'STANDINGS',status:'PUBLISHED',standing_versions:{group_id:match.group_id!} }, select: { id:true,previous_publication_id:true,public_data:true } });
+      assert.notEqual(tableAfterCorrection.id,publishedTable.id);
+      assert.equal(tableAfterCorrection.previous_publication_id,publishedTable.id);
+      assert.notDeepEqual(tableAfterCorrection.public_data,publishedTable.public_data);
+      const count=await tx.publications.count({where:{type:'STANDINGS',standing_versions:{group_id:match.group_id!}}});
+      await refreshPublishedStandingsInTransaction(tx,secretary.id,match.group_id!);
+      assert.equal(await tx.publications.count({where:{type:'STANDINGS',standing_versions:{group_id:match.group_id!}}}),count);
+      const publicView=await readPublicFootballFrom(tx,league.id);
+      assert.equal(publicView.kind,'published');
+      if(publicView.kind==='published')assert.deepEqual(publicView.data.standings,(tableAfterCorrection.public_data as {standings:unknown}).standings);
+      // Retirada expresa (con responsable): una versión sustituida no detiene las actualizaciones.
+      await tx.publications.update({where:{id:tableAfterCorrection.id},data:{status:'WITHDRAWN',withdrawn_by:secretary.id,withdrawn_at:new Date(),withdrawal_reason:'Retiro temporal de la tabla para comprobar reintentos'}});
+      await refreshPublishedStandingsInTransaction(tx,secretary.id,match.group_id!);
+      assert.equal(await tx.publications.count({where:{type:'STANDINGS',standing_versions:{group_id:match.group_id!}}}),count,'Retirada no se republica');
       process.stdout.write(`RECALCULO: versión ${recalculated.version}; la tabla publicada conservó su copia.\n`);
-      process.stdout.write("CORRECCION: resultado oficial y nueva publicación coherentes; reenvío sin duplicados.\n");
+      process.stdout.write("CORRECCION: resultado y tabla acumulada publicados; reenvío sin duplicados y retirada respetada.\n");
       verified = true;
       throw rollback;
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 60000 });

@@ -7,7 +7,8 @@ import { draftSchema } from '@/features/match-reports/contract';
 import { proposedNoShowScore } from '@/features/match-reports/no-show';
 import { isTransactionConflict } from '@/server/db/transaction-conflict';
 import { getPrisma } from '@/server/db/prisma';
-import { assertPortalAuthority } from '@/features/public-portal/server/portal-access';
+import { sameJson } from '@/features/public-portal/server/publication-versions';
+import { groupPublicTable, lockGroupStandings, registrationSnapshot, replacePublicTable, validGroupTeams, type PublicTableOutcome, type StandingSnapshot } from './public-table';
 import { requireOperationalUser } from '@/server/auth/session';
 import { assertPermission, lockAuthorization } from '@/server/auth/authorization';
 import { eventStatistics, type StandingEvent } from '../event-statistics';
@@ -108,14 +109,61 @@ async function materializeStandings(tx: Tx, actorId: string, scope: Awaited<Retu
   return { ...version, reused: false, data };
 }
 
-/** Preparar la copia pública no concede UPDATE general de competencias.
- * Exige el permiso real de propuesta del portal y la lectura del corte. */
-export async function prepareStandingForPublicationInTransaction(tx: Tx, actorId:string, input:unknown) {
-  const scope=await context(tx,actorId,input,false);
-  if(scope.seasonStatus==='CLOSED')throw Error('CLOSED_SEASON');
-  await assertPortalAuthority(tx,actorId,'CREATE',{seasonId:scope.seasonId});
-  return materializeStandings(tx,actorId,scope);
+/** Tabla pública vigente del grupo: una por temporada, categoría y grupo.
+ * Efecto derivado de una acción oficial ya autorizada (cierre de inscripciones,
+ * asignación de grupo tras el cierre, cédula, incomparecencia o corrección).
+ * No exige otra aprobación. Un recálculo manual no la invoca. Una retirada
+ * expresa la detiene y no reaparece por reintentos ni por resultados posteriores. */
+export async function refreshPublishedStandingsInTransaction(tx: Tx, actorId: string, groupId: string): Promise<PublicTableOutcome> {
+  await lockGroupStandings(tx, groupId);
+  const group = await tx.groups.findUniqueOrThrow({ where: { id: groupId }, select: { season_id: true, name: true, season_categories: { select: { categories: { select: { name: true } } } } } });
+  const season = await tx.seasons.findUniqueOrThrow({ where: { id: group.season_id }, select: { league_id: true, status: true, team_registration_closed_at: true } });
+  if (season.status === 'CLOSED') return 'SEASON_CLOSED';
+  if (!season.team_registration_closed_at) return 'REGISTRATION_OPEN';
+  const { active, withdrawn } = await groupPublicTable(tx, groupId);
+  if (withdrawn) return 'WITHDRAWN';
+  const category = group.season_categories.categories.name;
+  // Corte vigente: última jornada con resultado oficial de fase regular. La liguilla no cuenta.
+  const [cut] = await tx.$queryRaw<{ id: string; number: number }[]>`SELECT d.id, d.number FROM sports_management.matches m
+    JOIN sports_management.match_results r ON r.match_id=m.id
+    JOIN sports_management.matchdays d ON d.id=m.matchday_id AND d.season_id=m.season_id
+    WHERE m.group_id=${groupId}::uuid AND m.season_id=${group.season_id}::uuid AND m.stage_id IS NULL AND m.deleted_at IS NULL
+    ORDER BY d.number DESC, d.id LIMIT 1`;
+  let snapshot: StandingSnapshot;
+  let standingVersionId: string | null = null;
+  if (cut) {
+    const version = await materializeStandings(tx, actorId, await context(tx, actorId, { groupId, matchdayId: cut.id }, true, true));
+    if (active?.standing_version_id === version.id) return 'UNCHANGED';
+    const teams = await tx.season_teams.findMany({ where: { group_id: groupId, season_id: group.season_id }, select: { id: true, teams: { select: { name: true } } } });
+    const names = new Map(teams.map(team => [team.id, team.teams.name]));
+    if (version.data.rows.some(row => !names.has(row.teamId))) throw Error('STANDING_SOURCE_CHANGED');
+    standingVersionId = version.id;
+    snapshot = { formatVersion: 1, automatic: true, preliminary: version.data.rows.some(row => row.rank === null), source: { standingVersionId: version.id },
+      context: { groupId, category, group: group.name, matchday: cut.number },
+      standings: version.data.rows.map(row => ({ position: row.rank, team: names.get(row.teamId)!, pj: row.played, pg: row.won, pe: row.drawn, pp: row.lost, gf: row.scoreFor, gc: row.scoreAgainst, dg: row.difference, points: row.points })) };
+  } else {
+    // Sin resultados oficiales no se retrocede una tabla ya calculada.
+    if (active?.standing_version_id) return 'UNCHANGED';
+    const teams = await validGroupTeams(tx, group.season_id, groupId);
+    if (!teams.length) return 'NO_TEAMS';
+    snapshot = registrationSnapshot({ seasonId: group.season_id, groupId, registrationClosedAt: season.team_registration_closed_at, category, group: group.name,
+      teams: teams.map(team => ({ id: team.id, name: team.teams.name })) });
+    if (active && sameJson(active.public_data, snapshot)) return 'UNCHANGED';
+  }
+  await replacePublicTable(tx, { actorId, leagueId: season.league_id, seasonId: group.season_id, standingVersionId, previousId: active?.id ?? null, snapshot,
+    reason: active ? 'PDGLD-81: actualizar automáticamente la tabla pública vigente' : 'PDGLD-81: publicar automáticamente la tabla al cerrar inscripciones' });
+  return active ? 'UPDATED' : 'PUBLISHED';
 }
+
+/** Cierre de inscripciones: publica la tabla inicial de cada grupo de la temporada.
+ * Corre en la transacción del cierre; un fallo revierte el cierre. Orden estable de candados. */
+export async function publishSeasonStandingsInTransaction(tx: Tx, actorId: string, seasonId: string) {
+  const groups = await tx.groups.findMany({ where: { season_id: z.uuid().parse(seasonId) }, select: { id: true }, orderBy: { id: 'asc' } });
+  const outcomes: { groupId: string; outcome: PublicTableOutcome }[] = [];
+  for (const group of groups) outcomes.push({ groupId: group.id, outcome: await refreshPublishedStandingsInTransaction(tx, actorId, group.id) });
+  return outcomes;
+}
+
 /** Derived effect of an authorized confirmation, never a general competitions write.
  * All scope and official evidence are read from this transaction, not the command.
  * Reauthorizes capture (including effective referee assignment) after finalization. */
@@ -145,6 +193,7 @@ async function calculateConfirmedStandingsInTransaction(tx: Tx, actorId: string,
   const receipts = [await materializeStandings(tx, actorId, scope)];
   for (const day of later) receipts.push(await materializeStandings(tx, actorId,
     await context(tx, actorId, { groupId: scope.groupId, matchdayId: day.id }, true, true)));
+  await refreshPublishedStandingsInTransaction(tx, actorId, scope.groupId);
   return receipts;
 }
 
@@ -166,6 +215,7 @@ export async function recalculateAfterOfficialCorrectionInTransaction(tx: Tx, ac
     WHERE v.group_id=${groupId}::uuid AND d.number>${scope.number} ORDER BY d.number,d.id`;
   const receipts = [await materializeStandings(tx, actorId, scope)];
   for (const day of days) receipts.push(await materializeStandings(tx, actorId, await context(tx, actorId, {groupId,matchdayId:day.id}, true, true)));
+  await refreshPublishedStandingsInTransaction(tx, actorId, groupId);
   return receipts;
 }
 

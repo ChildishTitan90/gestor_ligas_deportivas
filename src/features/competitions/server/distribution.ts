@@ -5,6 +5,7 @@ import { requireOperationalUser } from "@/server/auth/session";
 import { assertPermission, lockAuthorization } from "@/server/auth/authorization";
 import { automaticDistributionSchema, distributionSchema } from "../schemas";
 import { CompetitionError } from "./configuration";
+import { refreshPublishedStandingsInTransaction } from "@/features/standings/server/service";
 
 export async function listPendingDistribution(seasonId: string, participationId: string, after?: string) {
   const actor = await requireOperationalUser();
@@ -65,6 +66,9 @@ export async function distributeCompetitionGroups(seasonId: string, participatio
       assignments.push({ enrollmentId: row.id, groupId: target.id });
     }
     const updated = await tx.seasons.update({ where: { id: seasonId }, data: { version: { increment: 1 } }, select: { version: true } });
+    // Tras el cierre, la tabla pública del grupo incorpora a los equipos que recibe.
+    if (season.team_registration_closed_at)
+      for (const groupId of [...new Set(assignments.map(row => row.groupId))].sort()) await refreshPublishedStandingsInTransaction(tx, actor.id, groupId);
     return { assignments, seasonVersion: updated.version };
   }, { timeout: 30_000 });
 }
@@ -106,6 +110,7 @@ export async function assignCompetitionGroup(seasonId: string, participationId: 
     await tx.$queryRaw`SELECT set_config('app.user_id', ${actor.id}, true), set_config('app.reason', ${data.reason}, true)`;
     await tx.season_teams.update({ where: { id: enrollment.id }, data: { group_id: group.id } });
     const updated = await tx.seasons.update({ where: { id: seasonId }, data: { version: { increment: 1 } }, select: { version: true } });
+    if (season.team_registration_closed_at) await refreshPublishedStandingsInTransaction(tx, actor.id, group.id);
     // record_enrollment_audit y audit_season registran una vez cada cambio.
     return { enrollmentId: enrollment.id, groupId: group.id, seasonVersion: updated.version };
   });

@@ -81,6 +81,7 @@ export default async function ConfigurationPage({ params }: { params: Promise<{ 
             : <p className="text-sm text-muted">Prepara las reglas y asocia las categorías que se usarán para afiliación. Después configura las reglas de jugadores de cada categoría. Cuando termine el periodo de alta de equipos, cierra las inscripciones.</p>}
       {editable && !season.teamRegistrationClosed && <ConfigurationForm modal title="Cerrar inscripciones de equipos" endpoint={`${base}/lifecycle/close-registrations`} version={season.version}>
         <p>El cierre es definitivo e impide nuevas inscripciones de equipos para esta temporada. Se conservan las inscripciones existentes y las ventanas de registro de jugadores.</p>
+        <p>Al cerrar, se publica en el portal la tabla de posiciones de cada grupo con sus equipos inscritos, en cero y sin posiciones. Los equipos que asignes después a un grupo se agregan a su tabla, y cada resultado oficial la actualiza sin otra aprobación.</p>
       </ConfigurationForm>}
       {editable && season.teamRegistrationClosed && <ConfigurationForm modal title="Iniciar competencia" endpoint={`${base}/lifecycle/start`} version={season.version}>
         <p>Para iniciar, todos los equipos inscritos deben tener un grupo asignado y los reglamentos asociados deben estar aprobados, con sus parámetros validados. Las reglas y los grupos quedarán protegidos contra cambios incompatibles. Las jornadas y los horarios se generan desde Programación.</p>
