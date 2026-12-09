@@ -60,3 +60,11 @@
 - Validación: `token-unavailable.test.ts` (en `test:session-policy`), `test:match-report-client`,
   `test:match-report-ui`, `test:auth` (97 pruebas), `test:pdgld149` y `test:match-report-offline`; además `tsc`
   y ESLint. No se probó en producción.
+
+## Tabla pública: posiciones compartidas y flechas en vivo (9 dic 2026)
+- El cálculo oficial no cambia: un equipo sin posición oficial (`rank` nulo) es uno empatado en todos los criterios.
+- La vista pública muestra la posición compartida: 1 + equipos con más puntos, mejor DG o más GF. No inventa desempates. Ejemplo:
+  Getafe 1, Osasuna y Rayo 2 (compartida), equipos en cero 4 (compartida). Tabla inicial: todos 1.
+- Las flechas en vivo usan esa posición y siempre indican cuántos lugares. Ante igualdad se conserva el orden vigente.
+- Implementación: `displayPositions` / `projectedPositionChanges` en `standings-preview.ts`.
+- Validación: `standings-preview.test.ts` (en `test:standings`) y `test:standings-workspace` con Chrome y PostgreSQL desechable.
