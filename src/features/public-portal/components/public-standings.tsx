@@ -46,8 +46,8 @@ export function PublicStandings({ rows, matches, onOpenMatch, label, preliminary
     <div className="border-b border-border p-5">
       <h2 className="flex items-center gap-2 text-lg font-semibold text-primary"><Trophy size={20} />Tabla de posiciones</h2>
       {label && <p className="mt-2 text-sm text-muted">{label}</p>}
-      {registration && <p role="status" className="mt-2 text-sm text-muted">Aún no hay resultados oficiales. Los equipos inscritos inician con cero puntos y comparten la posición hasta que los resultados los separen. La tabla se actualiza automáticamente.</p>}
-      {!registration && preliminary && <p role="status" className="mt-2 text-sm text-muted">Tabla preliminar. Los equipos empatados en todos los criterios comparten la posición; el orden visual no resuelve empates.</p>}
+      {registration && <p role="status" className="mt-2 text-sm text-muted">Aún no hay resultados oficiales. Los equipos inscritos inician con cero puntos. La tabla se actualiza automáticamente.</p>}
+      {!registration && preliminary && <p role="status" className="mt-2 text-sm text-muted">Tabla preliminar. Entre equipos empatados en todos los criterios, el orden es provisional.</p>}
       {!registration && !preliminary && hasLive && <p className="mt-2 text-sm text-muted">La tabla es oficial. Las flechas indican una proyección con los marcadores en vivo publicados.</p>}
       {(registration || preliminary) && hasLive && <p className="mt-2 text-sm text-muted">Las flechas indican una proyección con los marcadores en vivo publicados.</p>}
     </div>
@@ -64,7 +64,7 @@ export function PublicStandings({ rows, matches, onOpenMatch, label, preliminary
           <th scope="row" className="px-4 py-4 text-left font-semibold">
             <div className="group">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                {(() => { const shown = positions.get(row.team)!; return <span className="mr-1 min-w-5 tabular-nums text-muted" title={shown.shared ? "Posición compartida: empatado en todos los criterios del reglamento" : undefined} aria-label={shown.shared ? `Posición ${shown.position}, compartida` : `Posición ${shown.position}`}>{shown.position}</span>; })()}
+                <span className="mr-1 min-w-5 tabular-nums text-muted" aria-label={`Posición ${positions.get(row.team)}`}>{positions.get(row.team)}</span>
                 {match ? <button type="button" aria-expanded={open} onClick={() => setExpandedTeam(open ? null : row.team)} className="rounded text-left text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">{row.team}</button> : <span className="text-primary">{row.team}</span>}
                 {score && <span className="rounded-md bg-emerald-900/30 px-2 py-0.5 text-xs tabular-nums text-emerald-400" title={`${match?.status}: ${row.team} ${score} ${opponent}`}>{score}</span>}
                 {movement != null && <span className={`inline-flex items-center gap-0.5 text-xs ${movement > 0 ? "text-emerald-500" : "text-rose-500"}`} aria-label={`Movimiento provisional: ${movement > 0 ? `subiría ${movement}` : `bajaría ${-movement}`} ${Math.abs(movement) === 1 ? "posición" : "posiciones"}`} title="Proyección basada en resultados en vivo publicados; pendiente de validación oficial">{movement > 0 ? <ArrowUp size={14} aria-hidden="true" /> : <ArrowDown size={14} aria-hidden="true" />}{Math.abs(movement)}</span>}

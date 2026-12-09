@@ -61,10 +61,19 @@
   `test:match-report-ui`, `test:auth` (97 pruebas), `test:pdgld149` y `test:match-report-offline`; además `tsc`
   y ESLint. No se probó en producción.
 
-## Tabla pública: posiciones compartidas y flechas en vivo (9 dic 2026)
-- El cálculo oficial no cambia: un equipo sin posición oficial (`rank` nulo) es uno empatado en todos los criterios.
-- La vista pública muestra la posición compartida: 1 + equipos con más puntos, mejor DG o más GF. No inventa desempates. Ejemplo:
-  Getafe 1, Osasuna y Rayo 2 (compartida), equipos en cero 4 (compartida). Tabla inicial: todos 1.
-- Las flechas en vivo usan esa posición y siempre indican cuántos lugares. Ante igualdad se conserva el orden vigente.
-- Implementación: `displayPositions` / `projectedPositionChanges` en `standings-preview.ts`.
+## Tabla pública: posiciones y flechas en vivo (9 dic 2026)
+- Decisión del usuario: posiciones consecutivas del 1 al N según el orden de la tabla publicada, sin posiciones compartidas.
+- El cálculo oficial no cambia. Entre equipos empatados en todos los criterios, el número sigue el orden visual y es provisional.
+- Las flechas en vivo comparan ese número con el orden proyectado (puntos, DG, GF). Ante igualdad se conserva el orden vigente.
+  Ejemplo: Getafe 4.º con 2–0 en vivo → ↑3; Osasuna, Rayo y Real Madrid ↓1.
 - Validación: `standings-preview.test.ts` (en `test:standings`) y `test:standings-workspace` con Chrome y PostgreSQL desechable.
+
+## Finalizar en modo en línea sin mensaje (9 dic 2026)
+- Causa: en «Capturar en línea sin descargar», «Finalizar» enviaba el cierre con cambios sin guardar (p. ej., observaciones y
+  firmas nuevas). El servidor respondía `CONFIRMATION_REQUIRES_SAVED_DRAFT` y la pantalla quedaba con «Reintentar misma
+  operación», que repetía el mismo rechazo.
+- Corrección (`report-workspace.tsx`): si la captura difiere de la última revisión con acuse, primero se guarda (con firmas)
+  y después se finaliza esa revisión. Ante ese mismo 409, el reintento hace guardar y finalizar. Al terminar se muestra
+  «Cédula finalizada. El servidor registró el resultado oficial …».
+- Validación: `test:match-report-ui` (27) y `test:pdgld149` (integración real con Chrome, confirmación en línea).
+  No hay prueba automatizada que firme de nuevo después de editar en modo en línea.

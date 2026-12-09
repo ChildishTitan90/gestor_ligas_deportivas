@@ -7,28 +7,25 @@ const zero = (team: string): PublicStanding => ({ position: null, team, pj: 0, p
 const drew = (team: string): PublicStanding => ({ position: null, team, pj: 1, pg: 0, pe: 1, pp: 0, gf: 4, gc: 4, dg: 0, points: 1 });
 const live = (home: string, away: string, homeScore: number, awayScore: number): PublicMatch =>
   ({ id: `${home}-${away}`, category: "Libre", round: "Jornada 1", home, away, date: null, venue: null, status: "En vivo · datos provisionales", homeScore, awayScore });
-const shown = (rows: PublicStanding[]) => Object.fromEntries([...displayPositions(rows)].map(([team, value]) => [team, `${value.position}${value.shared ? "=" : ""}`]));
+const shown = (rows: PublicStanding[]) => Object.fromEntries(displayPositions(rows));
 
-test("tabla inicial: todos comparten el 1", () => {
-  assert.deepEqual(shown(["A", "B", "C"].map(zero)), { A: "1=", B: "1=", C: "1=" });
+test("tabla inicial: posiciones consecutivas en el orden de la tabla", () => {
+  assert.deepEqual(shown(["A", "B", "C"].map(zero)), { A: 1, B: 2, C: 3 });
 });
 
-test("empates sin desempate comparten lugar; la posición oficial se respeta", () => {
+test("la posición oficial y los empatados se numeran del 1 al N, sin repetir", () => {
   const getafe: PublicStanding = { position: 1, team: "Getafe", pj: 1, pg: 1, pe: 0, pp: 0, gf: 2, gc: 0, dg: 2, points: 3 };
-  const espanyol: PublicStanding = { position: 6, team: "Espanyol", pj: 1, pg: 0, pe: 0, pp: 1, gf: 0, gc: 2, dg: -2, points: 0 };
-  assert.deepEqual(shown([getafe, drew("Osasuna"), drew("Rayo"), zero("Real Madrid"), zero("Real Sociedad"), espanyol]),
-    { Getafe: "1", Osasuna: "2=", Rayo: "2=", "Real Madrid": "4=", "Real Sociedad": "4=", Espanyol: "6" });
+  assert.deepEqual(shown([getafe, drew("Osasuna"), drew("Rayo"), zero("Real Madrid")]), { Getafe: 1, Osasuna: 2, Rayo: 3, "Real Madrid": 4 });
 });
 
-test("tu tabla con Getafe 2–0 en vivo: flechas con número de lugares", () => {
+test("tu tabla con Getafe 2–0 en vivo: Getafe del 4 al 1 y los que rebasa bajan uno", () => {
   const table = [drew("Osasuna"), drew("Rayo"), zero("Real Madrid"), zero("Getafe"), zero("Real Sociedad"), zero("Espanyol")];
   const changes = Object.fromEntries(projectedPositionChanges(table, [live("Getafe", "Espanyol", 2, 0)]));
-  // Antes: Osasuna/Rayo 1=, los demás 3=. Proyección: Getafe 1, Osasuna/Rayo 2=, RM/RS 4=, Espanyol 6.
-  assert.deepEqual(changes, { Getafe: 2, Osasuna: -1, Rayo: -1, "Real Madrid": -1, "Real Sociedad": -1, Espanyol: -3 });
+  assert.deepEqual(changes, { Getafe: 3, Osasuna: -1, Rayo: -1, "Real Madrid": -1 });
 });
 
-test("tabla inicial con un empate en vivo: los que juegan siguen en el 1 y el que no juega bajaría", () => {
-  assert.deepEqual(Object.fromEntries(projectedPositionChanges(["A", "B", "C"].map(zero), [live("A", "B", 1, 1)])), { C: -2 });
+test("tabla inicial con un 1–0 en vivo: el perdedor pasa al último lugar", () => {
+  assert.deepEqual(Object.fromEntries(projectedPositionChanges(["A", "B", "C", "D"].map(zero), [live("C", "A", 1, 0)])), { C: 2, A: -3, D: 1 });
 });
 
 test("sin partidos en vivo no hay flechas", () => {

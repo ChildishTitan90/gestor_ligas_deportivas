@@ -194,7 +194,7 @@ export function ReportWorkspace({ data, live, offlinePreview, device }: { data: 
     setState("dirty"); setOperation(null);
     setMessage(offlinePreview ? "" : value ? "Firma confirmada en esta captura. Falta guardar y recibir el acuse." : "Firma pendiente.");
   }
-  function finishSuccess(op: DemoOperation, receipt?: ReportReceipt) {
+  function finishSuccess(op: DemoOperation, receipt?: ReportReceipt): MatchReportPresentation {
     const deviceOnly = offlinePreview && (op.kind === "clock" || op.kind === "lock-lineups");
     const next: MatchReportPresentation = { ...structuredClone(op.snapshot), version: receipt?.reportVersion ?? op.expectedReportVersion + (deviceOnly ? 0 : 1),
       status: op.kind === "confirm" ? "CONFIRMED" : "DRAFT", confirmedAt: op.kind === "confirm" ? new Date().toISOString() : null };
@@ -214,8 +214,9 @@ export function ReportWorkspace({ data, live, offlinePreview, device }: { data: 
     if (op.kind === "confirm") { setMatch(current => ({ ...current, status: { code: "FINISHED", label: "Finalizado", captureAllowed: false } })); move(4); }
     if (op.kind === "record-no-show") { setMatch(current => ({ ...current, status: { code: "NO_SHOW", label: "No presentado", captureAllowed: false } })); setStage(4); }
     if (op.kind === "record-no-show") setNoShowConfirm(false);
-    if (live) { setMessage("Acuse recibido del servidor. Cédula v" + next.version + "."); return; }
+    if (live) { setMessage(op.kind === "confirm" ? `Cédula finalizada. El servidor registró el resultado oficial ${match.home.name} ${next.score.home ?? "–"} : ${next.score.away ?? "–"} ${match.away.name}. La cédula queda en consulta.` : "Acuse recibido del servidor. Cédula v" + next.version + "."); return next; }
     setMessage(offlinePreview ? "" : op.kind === "confirm" ? "Confirmación simulada recibida. Edición normal deshabilitada; no hay resultado oficial." : "Guardado simulado recibido. La copia solo vive en memoria y se pierde al salir o recargar.");
+    return next;
   }
   function runOperation(kind: DemoOperation["kind"], retry?: DemoOperation, snapshot?: MatchReportPresentation, clockAction?: ClockAction) {
     if (kind === "confirm" && confirmationUnavailable) return;
@@ -239,8 +240,28 @@ export function ReportWorkspace({ data, live, offlinePreview, device }: { data: 
     }
     setOperation(next); setState("saving"); setMessage("Esperando respuesta simulada. No se envía ninguna solicitud.");
     if (client) {
-      setMessage("Enviando la operación al servidor. Cerrar no cancela el envío.");
-      void client.send(next).then(receipt => finishSuccess(next, receipt)).catch(error => {
+      setMessage(kind === "confirm" ? "Finalizando la cédula. Cerrar no cancela el envío." : "Enviando la operación al servidor. Cerrar no cancela el envío.");
+      // El servidor solo finaliza la última revisión guardada. Con cambios sin guardar
+      // (o si el servidor lo indica), se guarda primero y se finaliza esa misma revisión.
+      const saveThenConfirm = async (source: DemoOperation) => {
+        const save: DemoOperation = { id: reportUuid(), kind: "save", expectedReportVersion: source.expectedReportVersion, expectedMatchVersion: source.expectedMatchVersion, snapshot: structuredClone(source.snapshot) };
+        setOperation(save); setMessage("Guardando la última revisión antes de finalizar…");
+        const receipt = await client.send(save);
+        const saved = finishSuccess(save, receipt);
+        const confirm: DemoOperation = { id: reportUuid(), kind: "confirm", expectedReportVersion: saved.version, expectedMatchVersion: receipt.matchVersion, snapshot: structuredClone(saved) };
+        setOperation(confirm); setState("saving"); setMessage("Borrador guardado con acuse. Finalizando la cédula…");
+        return { op: confirm, receipt: await client.send(confirm) };
+      };
+      const send = async () => {
+        // Cambios posteriores al último acuse (incluidas firmas nuevas): guardar primero.
+        if (kind === "confirm" && !retry && JSON.stringify(next.snapshot) !== JSON.stringify(savedReport)) return saveThenConfirm(next);
+        try { return { op: next, receipt: await client.send(next) }; }
+        catch (error) {
+          if (next.kind === "confirm" && error instanceof ReportClientError && error.code === "CONFIRMATION_REQUIRES_SAVED_DRAFT") return saveThenConfirm(next);
+          throw error;
+        }
+      };
+      void send().then(({ op, receipt }) => finishSuccess(op, receipt)).catch(error => {
         if (error instanceof ReportClientError && error.code === "CONFIRMATION_DEPENDENCIES_PENDING") { const message = reportErrorMessage(error.code); setConfirmation({ available: false, message }); setState("error"); setMessage(message); }
         else if (error instanceof ReportClientError && error.code === "STALE_VERSION") { setState("stale"); setMessage("La versión cambió. Se conserva tu captura; consulta la vigente antes de rehacerla."); }
         else if (error instanceof ReportClientError && error.status === 403) { setState("denied"); setMessage("El servidor denegó el acceso. No se descartó tu captura."); }
