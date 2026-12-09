@@ -641,17 +641,17 @@ export async function runReportAcceptance(f: Fixture) {
         const waitNormal=async (expression:string)=>{for(let n=0;n<150;n++){try{if(await normalBrowser.evaluate(expression))return;}catch{}await new Promise(resolve=>setTimeout(resolve,150));}const messages=await normalBrowser.evaluate("[...document.querySelectorAll('[role=status],[role=alert]')].map(e=>e.innerText).filter(Boolean).join(' | ')");throw Error(`NORMAL_CONFIRM_BROWSER_TIMEOUT: ${expression}; ${messages}`);};
         const clickUntil=async(label:string,next:string)=>waitNormal(`(()=>{if(${next})return true;const b=[...document.querySelectorAll('button')].find(x=>x.getClientRects().length&&!x.disabled&&(x.textContent.trim()===${JSON.stringify(label)}||x.getAttribute('aria-label')===${JSON.stringify(label)}));b?.click();return false})()`);
         await clickUntil('Capturar cédula',"Boolean(document.querySelector('nav[aria-label=\"Secciones de la cédula\"]'))");
-        await clickUntil('Resumen',"Boolean([...document.querySelectorAll('button')].find(b=>b.getClientRects().length&&b.textContent.trim()==='Solicitar confirmación'))");
+        await clickUntil('Resumen',"Boolean([...document.querySelectorAll('button')].find(b=>b.getClientRects().length&&b.textContent.trim()==='Finalizar y enviar cédula'))");
         await normalBrowser.evaluate("[...document.querySelectorAll('button')].find(b=>b.getClientRects().length&&b.textContent.trim()==='Guardar borrador').click()");
         await waitNormal("document.body.textContent.includes('Guardado con acuse del servidor')");
         const liveRows=(await db.query("SELECT id,status,public_data FROM sports_management.publications WHERE match_id=$1 AND type='SCHEDULE' ORDER BY created_at DESC",[match])).rows;
         assert.equal(liveRows.find(row=>row.id===initialSchedule)?.status,'WITHDRAWN');
         assert.equal(liveRows.find(row=>row.status==='PUBLISHED')?.public_data.match.venue,null);
         assert.equal(liveRows.find(row=>row.status==='PUBLISHED')?.public_data.match.status,'En vivo · datos provisionales');
-        await waitNormal("Boolean([...document.querySelectorAll('button')].find(b=>b.getClientRects().length&&!b.disabled&&b.textContent.trim()==='Solicitar confirmación'))");
-        await clickUntil('Solicitar confirmación',"Boolean(document.querySelector('dialog[open] input[type=checkbox]'))");
+        await waitNormal("Boolean([...document.querySelectorAll('button')].find(b=>b.getClientRects().length&&!b.disabled&&b.textContent.trim()==='Finalizar y enviar cédula'))");
+        await clickUntil('Finalizar y enviar cédula',"Boolean(document.querySelector('dialog[open] input[type=checkbox]'))");
         await normalBrowser.evaluate("document.querySelector('dialog[open] input[type=checkbox]').click()");
-        await clickUntil('Confirmar cédula',"document.body.textContent.includes('Consulta sin edición')");
+        await clickUntil('Sí, finalizar cédula',"document.body.textContent.includes('Consulta sin edición')");
       } finally {await normalBrowser.close();}
       const normalResult=await db.query("SELECT home_score,away_score,source FROM sports_management.match_results WHERE match_id=$1",[match]);
       assert.deepEqual(normalResult.rows,[{home_score:1,away_score:0,source:'MATCH_REPORT'}]);

@@ -108,7 +108,7 @@ test("PDGLD-148: recorrido de cédula sintética en Chrome", { timeout: 180000 }
     assert.equal(await ev(activeStage), "Resumen");
     assert.deepEqual(await ev(completedStages), ["Alineaciones", "Participación", "Eventos"]);
     assert.match(await visibleText(), /falta capturar y confirmar la firma/);
-    assert.equal(await ev("[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Confirmar · Simulación').disabled"), true);
+    assert.equal(await ev("[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Finalizar · Simulación').disabled"), true);
   });
 
   await t.test("diálogo breve: selectores en su capa, descarte, foco y minuto opcional", async () => {
@@ -175,11 +175,11 @@ test("PDGLD-148: recorrido de cédula sintética en Chrome", { timeout: 180000 }
     }
     }
     await click("Resumen");
-    await click("Confirmar · Simulación");
+    await click("Finalizar · Simulación");
     await wait("document.querySelector('dialog[open]')");
-    assert.equal(await ev("[...document.querySelectorAll('dialog[open] button')].find(b=>b.textContent.includes('Sí, confirmar')).disabled"), true);
+    assert.equal(await ev("[...document.querySelectorAll('dialog[open] button')].find(b=>b.textContent.includes('Sí, finalizar')).disabled"), true);
     await ev("document.querySelector('dialog[open] input[type=checkbox]').click()");
-    await click("Sí, confirmar cédula de ejemplo");
+    await click("Sí, finalizar cédula de ejemplo");
     await wait("document.body.innerText.includes('Cédula: Confirmada')");
     assert.match(await visibleText(), /Partido: Finalizado/); assert.match(await visibleText(), /Solo consulta/);
     assert.equal(await ev("[...document.querySelectorAll('input,textarea')].filter(n=>n.getClientRects().length&&!n.disabled).length"), 0);
@@ -511,18 +511,18 @@ test("PDGLD-148: recorrido de cédula sintética en Chrome", { timeout: 180000 }
 
   await t.test("confirmación no disponible: evita POST y se recupera del rechazo conocido", async () => {
     await render("online-blocked");await click("Capturar cédula");await click("Resumen");
-    assert.equal(await ev("[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Solicitar confirmación').disabled"),true);
+    assert.equal(await ev("[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Finalizar y enviar cédula').disabled"),true);
     assert.match(await ev("document.getElementById('report-confirmation-availability').textContent"),/Guarda el borrador/);
     assert.equal(await ev("[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Guardar borrador').disabled"),false);
     assert.deepEqual(await ev("window.networkCalls"),[]);
     for(const status of [409,503]) {
       await render("online-rejected");await ev(`window.networkCalls=[];window.fixtureConfirmationStatus=${status}`);
-      await click("Capturar cédula");await click("Resumen");await click("Solicitar confirmación");
-      await ev("document.querySelector('dialog[open] input[type=checkbox]').click()");await click("Confirmar cédula");
+      await click("Capturar cédula");await click("Resumen");await click("Finalizar y enviar cédula");
+      await ev("document.querySelector('dialog[open] input[type=checkbox]').click()");await click("Sí, finalizar cédula");
       await wait("!document.querySelector('dialog[open]') && document.getElementById('report-confirmation-availability')");
       assert.equal(await ev("window.networkCalls.length"),1);
       assert.doesNotMatch(await visibleText(),/Esperando acuse|Resultado incierto|No conocemos el resultado|Reintentar misma operación/);
-      assert.equal(await ev("[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Solicitar confirmación').disabled"),true);
+      assert.equal(await ev("[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Finalizar y enviar cédula').disabled"),true);
       assert.equal(await ev("[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Guardar borrador').disabled"),false);
     }
     await ev("window.networkCalls=[];window.fixtureConfirmationStatus=0");

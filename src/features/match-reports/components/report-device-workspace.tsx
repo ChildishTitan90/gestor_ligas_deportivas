@@ -10,7 +10,8 @@ import { jerseyErrors } from "../lineup-rules";
 import { readLocalReport, updateLocalReport, writeLocalReport, subscribeReports, type LocalReport } from "../offline/store.client";
 import { downloadOwnReport, prepareLocalReport } from "../offline/prepare.client";
 import { offlineSupport } from "../offline/resources.client";
-import { enqueueReport, synchronizeReport } from "../offline/sync.client";
+import { enqueueReport, resolveRejectedClosure, synchronizeReport } from "../offline/sync.client";
+import { keepSignatureReferences } from "../offline/closure";
 import { confirmPreparedNoShow } from "../offline/confirm-no-show.client";
 import { resolveReportConflict, type ResolutionChoice } from "../offline/resolve.client";
 import { ReportWorkspace } from "./report-workspace";
@@ -107,7 +108,9 @@ function DeviceCapture({ initial, serverReference }: { initial: LocalReport; ser
     const next = { ...incoming, revision: local.revision, editId: local.editId, data: {
       ...local.data, confirmation: incoming.data.confirmation, match: { ...local.data.match, version: incoming.data.match.version, status: incoming.data.match.status },
       report: { ...local.data.report, id: incoming.data.report.id, version: incoming.data.report.version, status: incoming.data.report.status,
-        lineupsLock: incoming.data.report.lineupsLock, clock: incoming.data.report.clock, confirmedAt: incoming.data.report.confirmedAt, ...(incoming.data.report.status === "CONFIRMED" ? { score: incoming.data.report.score } : {}) },
+        lineupsLock: incoming.data.report.lineupsLock, clock: incoming.data.report.clock, confirmedAt: incoming.data.report.confirmedAt, ...(incoming.data.report.status === "CONFIRMED" ? { score: incoming.data.report.score } : {}),
+        // El acuse guardó el fileId de cada firma subida; la copia en pantalla lo conserva para no volver a subirla.
+        signatures: keepSignatureReferences(local.data.report.signatures, incoming.data.report.signatures) },
     } };
     current.current = next;
     if (mounted.current) render(next);
@@ -236,6 +239,17 @@ function DeviceCapture({ initial, serverReference }: { initial: LocalReport; ser
     } catch (failure) { setError(failure instanceof ReportClientError ? failure.code : "LOCAL_WRITE_FAILED"); }
     finally { operationBusy.current = false; setLocalOperation(false); }
   }
+  async function closureAction(action: "retry" | "cancel") {
+    if (operationBusy.current) return;
+    operationBusy.current = true; setLocalOperation(true);
+    try {
+      await writes.current;
+      const next = await resolveRejectedClosure(actorId, matchId, action);
+      apply(next); setError("");
+      if (action === "retry" && navigator.onLine) { operationBusy.current = false; setLocalOperation(false); await sync(false); }
+    } catch (failure) { setError(failure instanceof ReportClientError ? failure.code : "LOCAL_WRITE_FAILED"); }
+    finally { operationBusy.current = false; setLocalOperation(false); }
+  }
   async function confirmNoShow() {
     if (operationBusy.current || syncBusy.current) throw new ReportClientError("PARTICIPATION_RETRY_REQUIRED", 409);
     operationBusy.current = true; setLocalOperation(true);
@@ -294,13 +308,17 @@ function DeviceCapture({ initial, serverReference }: { initial: LocalReport; ser
   const localFailed = !saving && savedRevision !== record.revision;
   const pending = record.revision > record.acknowledgedRevision || record.pending.length > 0;
   const syncLocked = Boolean(resolving || localOperation || otherTab || rejected || expired || sessionExpired || error === "LOCAL_ACCOUNT_LOCKED" || error === "SERVER_REFERENCE_CHANGED");
-  const locked = syncLocked || record.pending.some(item => item.operation.kind === "record-no-show") || Boolean(record.noShowConfirmation && !record.noShowConfirmation.receipt);
+  const closurePending = record.pending.some(item => item.operation.kind === "confirm" && !item.error);
+  // Un cierre rechazado no aplicó nada: se reintenta o se retira sin comparar versiones.
+  const rejectedClosure = rejected?.operation.kind === "confirm" && record.pending.indexOf(rejected) === record.pending.length - 1;
+  const locked = syncLocked || closurePending || record.pending.some(item => item.operation.kind === "record-no-show") || Boolean(record.noShowConfirmation && !record.noShowConfirmation.receipt);
   const receipt = record.lastReceipt;
   if (accountLocked) return <p role="alert">La copia está bloqueada. Para retomarla, inicia sesión con la cuenta que preparó el partido.</p>;
   const notice = <section aria-label="Guardado y sincronización" className="space-y-3 rounded-2xl border border-border bg-surface p-4">
     <p className="text-sm font-semibold">{record.data.match.number} · Borrador {record.draftId.slice(0, 8)} · Revisión {record.revision}</p>
     <p role="status" aria-atomic="true" className="text-sm leading-6">{saving ? "Guardando en el dispositivo…" : localFailed ? `Falta guardar la revisión ${record.revision}. Sigue en memoria. Libera espacio y reintenta antes de salir.` : `Guardado en este dispositivo · Revisión ${savedRevision}.`} {pending && "Pendiente de sincronizar."} {connected ? "Con conexión." : "Sin conexión."}</p>
-    {receipt && <p role="status" className="rounded-xl bg-positive-surface p-3 text-sm text-positive">Acuse de borrador · Revisión {receipt.revision} · Servidor v{receipt.receipt.reportVersion}. {record.revision > receipt.revision && "Hay cambios posteriores pendientes."} El cierre oficial sigue sujeto a confirmación.</p>}
+    {receipt && <p role="status" className="rounded-xl bg-positive-surface p-3 text-sm text-positive">{receipt.receipt.status === "CONFIRMED" ? `Cédula finalizada · Servidor v${receipt.receipt.reportVersion}. El resultado oficial quedó registrado.` : <>Borrador recibido por el servidor · Revisión {receipt.revision} · Servidor v{receipt.receipt.reportVersion}. {record.revision > receipt.revision && "Hay cambios posteriores pendientes de envío."}</>}</p>}
+    {closurePending && <p role="status" className="rounded-xl border border-border p-3 text-sm">Cierre pendiente. {connected ? "Se guarda la revisión con sus firmas y después se finaliza la cédula." : "Quedó guardado en este dispositivo y se enviará al recuperar la conexión."} La captura queda bloqueada mientras tanto.</p>}
     {record.reviewRequired && <p role="status" className="text-sm">Revisa tus eventos y notas sobre la referencia vigente. Pulsa Sincronizar cuando termines la revisión. Las capturas anteriores están conservadas abajo.</p>}
     {record.prepared && <a className={secondaryButton} href={`/offline/report?match=${matchId}`}>Abrir copia preparada sin conexión</a>}
     <div className="flex flex-wrap gap-2">
@@ -314,7 +332,11 @@ function DeviceCapture({ initial, serverReference }: { initial: LocalReport; ser
     {otherTab && <p role="alert" className="text-sm text-danger">Otra pestaña guardó la revisión {otherTab.revision}. Tu captura sigue en memoria. Compara las versiones antes de continuar.</p>}
     {(rejected || error && !localFailed) && <p role="alert" className="text-sm text-danger">{rejected ? reportErrorMessage(rejected.error!) : error === "NO_SHOW_CONNECTION_REQUIRED" ? "Conéctate para registrar la incomparecencia. Tu captura permanece en este dispositivo." : error === "LOCAL_DRAFT_INCOMPLETE" ? "Corrige los dorsales incompletos o repetidos antes de sincronizar. La edición sigue disponible." : error === "SERVER_REFERENCE_CHANGED" ? "La referencia del servidor cambió. Conservamos tu copia para compararla antes de continuar." : error === "PREPARATION_INCOMPLETE" ? "La preparación quedó incompleta. Reintenta con conexión y espacio disponible. En desarrollo utiliza el recorrido de producción." : error === "LOCAL_ACCOUNT_LOCKED" ? "La cuenta local se cerró o cambió. La captura está bloqueada." : "No se recibió el acuse. La intención original sigue pendiente. Recupera conexión y pulsa Sincronizar."}</p>}
     {resolutionMessage && <p role="status" className="text-sm leading-6">{resolutionMessage}</p>}
-    {(otherTab || rejected || error === "SERVER_REFERENCE_CHANGED") && <button className={secondaryButton} type="button" disabled={resolving || saving || syncing || localOperation || !connected} onClick={() => void compare()}>{resolving ? "Consultando versiones…" : "Comparar versiones"}</button>}
+    {rejectedClosure && <div className="flex flex-wrap gap-2">
+      {rejected!.error === "CONFIRMATION_REQUIRES_SAVED_DRAFT" && <button type="button" className={primaryButton} disabled={saving || syncing || localOperation || !connected} onClick={() => void closureAction("retry")}>Guardar y finalizar de nuevo</button>}
+      <button type="button" className={secondaryButton} disabled={saving || syncing || localOperation} onClick={() => void closureAction("cancel")}>Seguir editando la cédula</button>
+    </div>}
+    {(otherTab || rejected && !rejectedClosure || error === "SERVER_REFERENCE_CHANGED") && <button className={secondaryButton} type="button" disabled={resolving || saving || syncing || localOperation || !connected} onClick={() => void compare()}>{resolving ? "Consultando versiones…" : "Comparar versiones"}</button>}
     <FormDialog open={compareOpen} title="Resolver el conflicto de captura" description="Revisa las versiones y elige la copia con la que continuarás. Las capturas anteriores se conservarán en este dispositivo." pending={resolving} onClose={() => setCompareOpen(false)}
       footer={<div className="flex flex-wrap gap-2">
         <button type="button" className={secondaryButton} disabled={!reviewAccepted || resolving || !connected} onClick={() => void resolve("server")}>Usar versión del servidor</button>

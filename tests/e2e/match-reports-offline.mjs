@@ -290,10 +290,10 @@ export async function verifyOfflineReportBrowser({ base, match, db, actorId }) {
     assert.equal(shared.lastReceipt.revision, later.revision);
     assert.equal(shared.lastReceipt.receipt.operationId, (await ev(local)).lastReceipt.receipt.operationId);
     for (let attempt=0;attempt<100;attempt++) {
-      if(await observer.evaluate(`document.querySelector('[aria-label="Guardado y sincronización"]')?.textContent.includes('Acuse de borrador · Revisión ${later.revision}')`)) break;
+      if(await observer.evaluate(`document.querySelector('[aria-label="Guardado y sincronización"]')?.textContent.includes('Borrador recibido por el servidor · Revisión ${later.revision}')`)) break;
       await new Promise(resolve=>setTimeout(resolve,100));
     }
-    assert.equal(await observer.evaluate(`document.querySelector('[aria-label="Guardado y sincronización"]')?.textContent.includes('Acuse de borrador · Revisión ${later.revision}')`),true,'Both tabs display the acknowledged revision');
+    assert.equal(await observer.evaluate(`document.querySelector('[aria-label="Guardado y sincronización"]')?.textContent.includes('Borrador recibido por el servidor · Revisión ${later.revision}')`),true,'Both tabs display the acknowledged revision');
     await page.command("Storage.overrideQuotaForOrigin", { origin: base, quotaSize: 1 });
     criterion = "quota-and-session";
     // Chromium caches the bucket's remaining space for 30 seconds. Wait for
@@ -325,7 +325,7 @@ export async function verifyOfflineReportBrowser({ base, match, db, actorId }) {
     await click("Revisar sesión y acuse");
     await wait(`(async()=>{const row=await ${local};return !row.pending.length&&row.lastReceipt.receipt.operationId===${JSON.stringify(unauthenticated.pending[0].operation.id)}})()`);
     await click("Resumen");
-    assert.equal(await ev("[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Solicitar confirmación').disabled"), true);
+    assert.equal(await ev("[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Finalizar y enviar cédula').disabled"), true);
     const caches = await ev("caches.keys().then(async keys=>(await Promise.all(keys.map(async key=>(await (await caches.open(key)).keys()).map(request=>new URL(request.url).pathname)))).flat())");
     assert.ok(caches.every(path => path === "/offline/report" || path.startsWith("/_next/static/")));
     const foreign=new Browser(base); await foreign.login('ajeno147@example.test','Arbitraje-Local-141!');

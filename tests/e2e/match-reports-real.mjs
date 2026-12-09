@@ -79,7 +79,7 @@ export async function verifyRealMatchReportBrowser({base,match,postgres}){
     await choose(`captain-${home}`,'Alonso Navegador Sintético');await choose(`captain-${away}`,'Brenda Navegador Sintético');
     await click('Continuar');await wait("document.querySelector('dialog[open] input[type=checkbox]')");
     await ev("document.querySelector('dialog[open] input[type=checkbox]').click()");await click('Confirmar y guardar alineaciones');
-    await wait("!document.querySelector('dialog[open]') && document.body.innerText.includes('Acuse de borrador')");
+    await wait("!document.querySelector('dialog[open]') && document.body.innerText.includes('Borrador recibido por el servidor')");
     await click('Iniciar partido');await click('Confirmar inicio');await wait("!document.querySelector('dialog[open]') && document.body.innerText.includes('Primer tiempo')");
     await wait(`(${localRecord}).then(row=>!row.pending.length&&row.lastReceipt?.receipt.clock?.phase==='FIRST_HALF')`);
     await click('Eventos');await click('Registrar evento');await choose('event-type','Cambio');await choose('event-team',initial.match.home.name);
@@ -155,7 +155,7 @@ export async function verifyRealMatchReportBrowser({base,match,postgres}){
       await click('Guardar borrador');await wait("document.body.innerText.includes('Pendiente de sincronizar')");
       assert.equal(await ev("[...document.querySelectorAll('textarea')].some(t=>t.value.includes('Recorrido Chrome real PDGLD-149'))"),true);
     }finally{await browser.command('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});}
-    await wait("document.body.innerText.includes('Acuse de borrador')&&!document.body.innerText.includes('Consultando acuse y sincronizando')");
+    await wait("document.body.innerText.includes('Borrador recibido por el servidor')&&!document.body.innerText.includes('Consultando acuse y sincronizando')");
     await click('Sincronizar');await wait("!document.body.innerText.includes('Consultando acuse y sincronizando')");
     const operation=await ev(`(${localRecord}).then(row=>row.lastReceipt.receipt.operationId)`);
     const recovered=await client.request(`/api/match-reports/${match}?operationId=${operation}`);
@@ -175,13 +175,13 @@ export async function verifyRealMatchReportBrowser({base,match,postgres}){
 
     await click('Eventos');assert.match(await ev('document.body.innerText'),/Incidente grave sintético PDGLD-149/);
 
-    await click('Resumen');assert.equal(await ev("[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Solicitar confirmación').disabled"),false);
+    await click('Resumen');assert.equal(await ev("[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Finalizar y enviar cédula').disabled"),false);
 
     assert.match(await ev("document.querySelector('section[aria-label=\"Resumen previo a confirmar\"]').textContent"),/Dora Navegador Sintético · Capitán en cancha/);
     assert.match(await ev("document.querySelector('section[aria-label=\"Resumen previo a confirmar\"]').textContent"),/Alonso Navegador Sintético · Capitán inicial/);
-    await click('Solicitar confirmación');await wait("document.querySelector('dialog[open] input[type=checkbox]')");
+    await click('Finalizar y enviar cédula');await wait("document.querySelector('dialog[open] input[type=checkbox]')");
     await ev("document.querySelector('dialog[open] input[type=checkbox]').click()");
-    await click('Confirmar cédula');
+    await click('Sí, finalizar cédula');
     await wait("document.body.innerText.includes('Termina el segundo tiempo antes de solicitar el cierre')");
     assert.equal((await (await client.request(`/api/match-reports/${match}`)).json()).report.status,'DRAFT');
     await shot('resumen-guardado-reloj-en-curso');

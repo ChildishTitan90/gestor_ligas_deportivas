@@ -1,6 +1,7 @@
 import type { ReportAttempt, ReportOperation } from "../report-client";
 import type { ReportDemoData } from "../types";
 import type { ReportReceipt } from "../contract";
+import { keepSignatureReferences, type SavedDraft } from "./closure";
 
 export const OFFLINE_TTL = 7 * 24 * 60 * 60 * 1000;
 export const OFFLINE_DATABASE = "league-match-reports-v1";
@@ -8,6 +9,8 @@ const channelName = "league-match-reports";
 export type PendingReport = {
   operation: ReportOperation; attempt: ReportAttempt; draftId: string; revision: number;
   error?: string;
+  /** Cierre reconstruido tras un rechazo recuperable de orden de guardado (máximo uno). */
+  closureRebuilt?: boolean;
 };
 export type LocalReport = {
   actorId: string; matchId: string; draftId: string; editId: string; revision: number; acknowledgedRevision: number;
@@ -15,6 +18,8 @@ export type LocalReport = {
   serverMatchStatus: string;
   pending: PendingReport[];
   lastReceipt?: { draftId: string; revision: number; receipt: ReportReceipt };
+  /** Último borrador con acuse del servidor; el cierre lo reutiliza tal cual. */
+  savedDraft?: SavedDraft;
   noShowConfirmation?: {
     operationId: string; matchId: string; reportId: string; expectedMatchVersion: number; expectedReportVersion: number;
     receipt?: { matchId: string; reportId: string; matchVersion: number; reportVersion: number; replayed: boolean };
@@ -150,9 +155,11 @@ export async function writeLocalReport(record: LocalReport, expectedRevision: nu
         const prior = request.result as LocalReport | undefined;
         if ((prior?.revision ?? null) !== expectedRevision || prior && prior.draftId !== record.draftId) return fail("LOCAL_REVISION_CONFLICT");
         // Receipts can arrive while a later edit is being written.
-        const next = prior ? { ...record, pending: prior.pending, acknowledgedRevision: prior.acknowledgedRevision, lastReceipt: prior.lastReceipt, noShowConfirmation: prior.noShowConfirmation,
+        const next = prior ? { ...record, pending: prior.pending, acknowledgedRevision: prior.acknowledgedRevision, lastReceipt: prior.lastReceipt, savedDraft: prior.savedDraft, noShowConfirmation: prior.noShowConfirmation,
           prepared: prior.prepared || record.prepared, serverMatchStatus: prior.serverMatchStatus, expiresAt: prior.expiresAt,
-          data: { ...record.data, match: { ...record.data.match, version: prior.data.match.version }, report: { ...record.data.report, version: prior.data.report.version, clock: prior.data.report.clock, lineupsLock: prior.data.report.lineupsLock } } } : record;
+          data: { ...record.data, match: { ...record.data.match, version: prior.data.match.version }, report: { ...record.data.report, version: prior.data.report.version, clock: prior.data.report.clock, lineupsLock: prior.data.report.lineupsLock,
+            // Una copia en memoria anterior al acuse no borra las referencias de firmas ya subidas.
+            signatures: keepSignatureReferences(record.data.report.signatures, prior.data.report.signatures) } } } : record;
         store.put(next);
       };
     };
