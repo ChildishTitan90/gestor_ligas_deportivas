@@ -43,7 +43,7 @@ export const paymentMessages: Record<string, string> = {
   SEASON_CLOSED: "La temporada está cerrada. Solo se admite pagar deuda pendiente; no corregir ni revertir pagos.",
   TRANSFER_PENDING:"Tesorería debe revisar el comprobante pendiente antes de que puedas informar otra transferencia o pagar con tarjeta.",
   CHARGE_SETTLED:"Este cargo ya está cubierto y no admite otro pago.",
-  DEMO_DISABLED:"El pago con tarjeta ficticia solo está habilitado en el entorno local de demostración.",
+  DEMO_DISABLED:"El pago con tarjeta ficticia no está habilitado en este entorno.",
   SELF_REVIEW:"No puedes revisar un comprobante que tú presentaste.",
   SUBMISSION_REVIEWED:"Este comprobante ya tiene una decisión. Actualiza para consultar su resultado oficial.",
   BANK_CHANGED:"Los datos bancarios cambiaron. Actualiza antes de guardarlos de nuevo.",

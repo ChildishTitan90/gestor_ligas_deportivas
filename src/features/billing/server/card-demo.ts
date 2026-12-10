@@ -9,9 +9,10 @@ import { cardDemoSchema,cardDemoReceiptSchema,demoCards,type CardDemoResult,type
 import { paymentBalance } from "./payment-balance";
 import type { ChargeSummary } from "../types";
 
-/** No habilitar este transporte en Vercel, Supabase ni con datos de producción. */
+/** Simulación explícita: producción requiere ambas banderas; nunca registra pagos bancarios. */
 export function cardDemoEnabled(){
-  if(process.env.BILLING_DEMO_ENABLED!=="true"||process.env.NODE_ENV==="production")return false;
+  if(process.env.BILLING_DEMO_ENABLED!=="true")return false;
+  if(process.env.NODE_ENV==="production")return process.env.BILLING_DEMO_ALLOW_PRODUCTION==="true";
   try{const url=new URL(process.env.DATABASE_URL!);return ["localhost","127.0.0.1"].includes(url.hostname)&&(url.pathname==="/gestor_ligas_dev"||/^\/pdgld48_test_[a-f0-9]{16}$/.test(url.pathname));}catch{return false;}
 }
 /** El llamador ya autorizó READ del cargo. Son acuses de demo, nunca payments. */
@@ -68,7 +69,7 @@ export async function payWithDemoCard(actorId:string,input:unknown,consult=false
     const receipt={...command,balance:new Prisma.Decimal(balance).minus(command.amount).toFixed(2)};
     // Acuse inmutable compartido para la presentación, sin crear deuda/pago bancario.
     await tx.audit_logs.create({data:{id:command.operationId,user_id:actorId,action:"CARD_DEMO_PAYMENT",table_name:"card_demo_operations",entity_id:charge.id,
-      reason:"Tarjeta ficticia aprobada para demostración local. No se realizó ningún cobro.",correlation_id:command.operationId,
+      reason:"Tarjeta ficticia aprobada para demostración. No se realizó ningún cobro.",correlation_id:command.operationId,
       new_data:code?{hash,status:"REJECTED",code}:{hash,status:"CONFIRMED",receipt}}});
     return code?{status:"REJECTED",code}:{status:"CONFIRMED",receipt,currentBalance:receipt.balance};
   });
