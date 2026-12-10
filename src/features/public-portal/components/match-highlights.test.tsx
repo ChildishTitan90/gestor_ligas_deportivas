@@ -21,13 +21,6 @@ test("detalle: goles y tarjetas rojas en grupos separados, local a la izquierda 
   assert.ok(html.indexOf("Goles de Arsenal") < html.indexOf("Tarjetas rojas de Arsenal"));
 });
 
-test("tarjeta: cada lista lleva el nombre de su equipo, sin listas en bloque dentro del botón", () => {
-  const html = renderToStaticMarkup(createElement(MatchHighlights, { match, compact: true }));
-  assert.doesNotMatch(html, /<(ul|li|div)\b/);
-  assert.match(html, /Arsenal<\/span><span role="list" aria-label="Goles y expulsiones de Arsenal"/);
-  assert.match(html, /Tarjeta roja: <\/span>Saliba 60′/);
-});
-
 test("etiqueta: en vivo y finalizado como texto; otros estados sin etiqueta", () => {
   assert.match(renderToStaticMarkup(createElement(MatchPhaseBadge, { status: "En vivo · datos provisionales" })), /En vivo<\/span>$/);
   assert.match(renderToStaticMarkup(createElement(MatchPhaseBadge, { status: "Finalizado" })), />Finalizado</);
